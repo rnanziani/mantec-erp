@@ -221,10 +221,9 @@ function firmaValida(value: unknown): string | null {
 const ESTADOS_NO_PRESTABLES = new Set(['PERDIDA', 'DANADA', 'DE_BAJA', 'EN_MANTENCION']);
 
 /**
- * Control de stock para SALIDA (sin columna nueva):
- * 1) stock_disponible_48 / estado_48 (actualizados por el trigger al COMPLETAR)
- * 2) saldo neto de movimientos (SALIDA - DEVOLUCION) por si quedó PENDIENTE
- *    y el trigger aún no bajó el stock
+ * Control de stock para SALIDA:
+ * - Alta: stock_disponible_48 del catálogo (el trigger ya descuenta al insertar).
+ * - Edición: stock_disponible + cantidad ya cargada en ESTE vale (no neto histórico).
  */
 async function validarStockSalida(
   client: { query: typeof pool.query },
@@ -261,8 +260,6 @@ async function validarStockSalida(
       return `${codigo} no está disponible (estado: ${h.estado_48})`;
     }
 
-    // En create: stock_disponible basta. En update: el propio movimiento ya pudo bajar stock,
-    // por eso ahí confiamos en el saldo neto (excluyendo el movimiento actual).
     if (excludeIdMaestro == null) {
       if (Number(h.stock_disponible_48) < cant) {
         return `${codigo} no tiene stock disponible (disponible: ${h.stock_disponible_48}, solicitado: ${cant})`;
@@ -270,31 +267,27 @@ async function validarStockSalida(
       if (String(h.estado_48).toUpperCase() === 'PRESTADA' && Number(h.stock_disponible_48) <= 0) {
         return `${codigo} ya está prestada y no tiene unidades disponibles`;
       }
-      // Si el catálogo ya tiene unidades libres, no bloquear por histórico
-      // (evita falso positivo tras devolver/ajustar stock con una SALIDA vieja aún abierta).
       continue;
     }
 
-    // Update: neto comprometido excluyendo el movimiento en edición
-    const netoRes = await client.query<{ neto: string }>(
-      `SELECT COALESCE(SUM(
-         CASE
-           WHEN UPPER(TRIM(m.tipomovimiento_49)) = 'SALIDA' THEN d.cantidad_50
-           WHEN UPPER(TRIM(m.tipomovimiento_49)) = 'DEVOLUCION' THEN -d.cantidad_50
-           ELSE 0
-         END
-       ), 0)::text AS neto
+    // Update de una SALIDA abierta: el trigger ya descontó lo de ESTE vale.
+    // Esas unidades vuelven a estar “disponibles” para re-guardar / agregar otras
+    // herramientas. No usar el neto histórico (SALIDA COMPLETADA huérfana inflaba
+    // el error “1 de 1” al editar el mismo préstamo).
+    const yaRes = await client.query<{ ya: string }>(
+      `SELECT COALESCE(SUM(d.cantidad_50), 0)::text AS ya
        FROM tbl_50_d_panol d
-       INNER JOIN tbl_49_m_panol m ON m.idmpanol_49 = d.idmpanol_50
-       WHERE d.idherramienta_50 = $1
-         AND UPPER(TRIM(m.estado_49)) IN ('PENDIENTE', 'COMPLETADA')
-         AND ($2::int IS NULL OR m.idmpanol_49 <> $2)`,
-      [d.idherramienta_50, excludeIdMaestro ?? null]
+       WHERE d.idmpanol_50 = $1
+         AND d.idherramienta_50 = $2`,
+      [excludeIdMaestro, d.idherramienta_50]
     );
-    const netoPrestado = Number(netoRes.rows[0]?.neto || 0);
-    const stockTotal = Number(h.stock_48);
-    if (netoPrestado + cant > stockTotal) {
-      return `${codigo} ya tiene unidades prestadas/comprometidas (${netoPrestado} de ${stockTotal})`;
+    const yaEnEsta = Number(yaRes.rows[0]?.ya || 0);
+    const disponibleEfectivo = Math.min(
+      Number(h.stock_48),
+      Number(h.stock_disponible_48) + yaEnEsta
+    );
+    if (cant > disponibleEfectivo) {
+      return `${codigo} no tiene stock suficiente para prestar (disponible: ${disponibleEfectivo}, solicitado: ${cant})`;
     }
   }
   return null;
@@ -985,9 +978,7 @@ export const updatePanol = async (req: Request, res: Response): Promise<void> =>
       return;
     }
 
-    const tipo = body.tipomovimiento_49
-      ? String(body.tipomovimiento_49).toUpperCase()
-      : actual.tipomovimiento_49;
+    const tipo = String(body.tipomovimiento_49 || actual.tipomovimiento_49 || '').toUpperCase();
 
     if (body.tipomovimiento_49 && !TIPOS.has(tipo)) {
       res.status(400).json({ success: false, error: 'Tipo de movimiento inválido' });
@@ -1069,23 +1060,51 @@ export const updatePanol = async (req: Request, res: Response): Promise<void> =>
     }
 
     if (body.detalles !== undefined && tipo === 'SALIDA') {
-      const stockError = await validarStockSalida(client, body.detalles, Number(id));
-      if (stockError) {
-        await client.query('ROLLBACK');
-        res.status(400).json({ success: false, error: stockError });
-        return;
+      // No borrar/reinsertar el detalle: el trigger descuenta en cada INSERT
+      // y no restaura en DELETE. Las líneas ya prestadas se dejan; solo se
+      // insertan herramientas nuevas (el trabajador puede seguir pidiendo
+      // más sin devolver ni abrir otro vale).
+      const actuales = await client.query<{ idherramienta_50: number }>(
+        `SELECT idherramienta_50 FROM ${TABLA_D} WHERE idmpanol_50 = $1`,
+        [id]
+      );
+      const idsActuales = new Set(actuales.rows.map((r) => Number(r.idherramienta_50)));
+      const nuevas = body.detalles.filter(
+        (d) => !idsActuales.has(Number(d.idherramienta_50))
+      );
+
+      if (nuevas.length > 0) {
+        const stockError = await validarStockSalida(client, nuevas);
+        if (stockError) {
+          await client.query('ROLLBACK');
+          res.status(400).json({ success: false, error: stockError });
+          return;
+        }
+        for (const d of nuevas) {
+          await client.query(
+            `INSERT INTO ${TABLA_D} (
+              idmpanol_50, idherramienta_50, estadoentrega_50, estadodevolucion_50,
+              cantidad_50, observacion_50, foto_50
+            ) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+            [
+              id,
+              d.idherramienta_50,
+              String(d.estadoentrega_50 || 'BUENA').toUpperCase(),
+              d.estadodevolucion_50 ? String(d.estadodevolucion_50).toUpperCase() : null,
+              d.cantidad_50,
+              d.observacion_50?.trim() || null,
+              d.foto_50 || null,
+            ]
+          );
+        }
       }
-    }
-    if (body.detalles !== undefined && tipo === 'DEVOLUCION') {
+    } else if (body.detalles !== undefined && tipo === 'DEVOLUCION') {
       const devError = await validarDevolucion(client, body.detalles, Number(id));
       if (devError) {
         await client.query('ROLLBACK');
         res.status(400).json({ success: false, error: devError });
         return;
       }
-    }
-
-    if (body.detalles !== undefined) {
       await client.query(`DELETE FROM ${TABLA_D} WHERE idmpanol_50 = $1`, [id]);
       for (const d of body.detalles) {
         await client.query(

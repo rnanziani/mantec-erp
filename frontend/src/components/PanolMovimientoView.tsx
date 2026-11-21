@@ -168,6 +168,8 @@ const PanolMovimientoView: React.FC = () => {
   const [firmaPanolero, setFirmaPanolero] = useState('');
   const [herramientaSel, setHerramientaSel] = useState('');
   const [cantidadSel, setCantidadSel] = useState('1');
+  /** Herramientas ya grabadas en esta SALIDA: no se quitan ni se re-descuenta stock */
+  const [idsLineasOriginales, setIdsLineasOriginales] = useState<number[]>([]);
   /** Folio e ID de la SALIDA de origen al crear una DEVOLUCION rápida */
   const [origenSalidaFolio, setOrigenSalidaFolio] = useState('');
   const [origenSalidaId, setOrigenSalidaId] = useState<number | null>(null);
@@ -464,6 +466,7 @@ const PanolMovimientoView: React.FC = () => {
     setObservacion('');
     setEstado(estadoPorTipo('SALIDA'));
     setDetalles([]);
+    setIdsLineasOriginales([]);
     setFirmaTrabajador('');
     setFirmaPanolero('');
     setHerramientaSel('');
@@ -672,6 +675,7 @@ const PanolMovimientoView: React.FC = () => {
       setEstado(maestro.estado_49);
       setFirmaTrabajador(maestro.firmatrabajador_49 || '');
       setFirmaPanolero(maestro.firmapanolero_49 || '');
+      setIdsLineasOriginales((dets || []).map((d) => Number(d.idherramienta_50)));
       setDetalles(
         (dets || []).map((d) => ({
           idherramienta_50: d.idherramienta_50,
@@ -825,6 +829,13 @@ const PanolMovimientoView: React.FC = () => {
               <div className="panol-origen-banner" role="status">
                 Devolución generada desde el préstamo <strong>{origenSalidaFolio}</strong>.
                 Verifique el <strong>estado de devolución</strong> de cada herramienta y firme.
+              </div>
+            )}
+            {Boolean(editingId) && tipo === 'SALIDA' && (
+              <div className="panol-edit-banner" role="status">
+                Este préstamo sigue abierto. Puede <strong>agregar más herramientas</strong> aunque
+                el trabajador aún no haya devuelto las actuales. Las ya prestadas no se quitan
+                de acá: se devuelven con el botón <strong>Devolver</strong>.
               </div>
             )}
             <div className="panol-cabecera-linea">
@@ -986,6 +997,10 @@ const PanolMovimientoView: React.FC = () => {
                     ) : (
                       detalles.map((d, idx) => {
                         const h = getHerramienta(d.idherramienta_50);
+                        const lineaYaPrestada =
+                          Boolean(editingId) &&
+                          tipo === 'SALIDA' &&
+                          idsLineasOriginales.includes(Number(d.idherramienta_50));
                         return (
                           <tr key={`${d.idherramienta_50}-${idx}`}>
                             <td className="text-center">{String(idx + 1).padStart(2, '0')}</td>
@@ -1006,6 +1021,12 @@ const PanolMovimientoView: React.FC = () => {
                                 min={1}
                                 className="form-input panol-cant-input"
                                 value={d.cantidad_50}
+                                disabled={lineaYaPrestada}
+                                title={
+                                  lineaYaPrestada
+                                    ? 'Cantidad ya prestada. Para devolver use el botón Devolver'
+                                    : undefined
+                                }
                                 onChange={(e) => {
                                   const n = Number(e.target.value);
                                   setDetalles((prev) =>
@@ -1030,6 +1051,7 @@ const PanolMovimientoView: React.FC = () => {
                                 <select
                                   className="form-input panol-estado-select"
                                   value={d.estadoentrega_50}
+                                  disabled={lineaYaPrestada}
                                   onChange={(e) =>
                                     setDetalles((prev) =>
                                       prev.map((x, i) =>
@@ -1067,17 +1089,26 @@ const PanolMovimientoView: React.FC = () => {
                               </td>
                             )}
                             <td className="actions">
-                              <button
-                                type="button"
-                                className="btn-delete"
-                                onClick={() =>
-                                  setDetalles((prev) => prev.filter((_, i) => i !== idx))
-                                }
-                                title="Quitar herramienta"
-                                aria-label={`Quitar ${h?.nombre_48 || 'herramienta'}`}
-                              >
-                                🗑️
-                              </button>
+                              {lineaYaPrestada ? (
+                                <span
+                                  className="panol-linea-bloqueada"
+                                  title="Ya prestada en este vale. Se devuelve con el botón Devolver"
+                                >
+                                  Prestada
+                                </span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  className="btn-delete"
+                                  onClick={() =>
+                                    setDetalles((prev) => prev.filter((_, i) => i !== idx))
+                                  }
+                                  title="Quitar herramienta"
+                                  aria-label={`Quitar ${h?.nombre_48 || 'herramienta'}`}
+                                >
+                                  🗑️
+                                </button>
+                              )}
                             </td>
                           </tr>
                         );

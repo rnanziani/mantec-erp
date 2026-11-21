@@ -359,6 +359,27 @@
   font-size: calc(0.85rem - 1pt);
 }
 
+.panol-movimiento-view .panol-edit-banner {
+  margin-bottom: 12px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  border: 1px solid #b3e5fc;
+  background: #e1f5fe;
+  color: #01579b;
+  font-size: 0.92rem;
+  line-height: 1.4;
+}
+
+.panol-movimiento-view .panol-linea-bloqueada {
+  display: inline-block;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: #eceff1;
+  color: #546e7a;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
 .panol-movimiento-view .panol-origen-banner {
   margin-bottom: 12px;
   padding: 10px 14px;
