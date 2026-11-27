@@ -1,4 +1,5 @@
 import { Request, Response } from 'express';
+import PdfPrinter from 'pdfmake';
 import { pool } from '../db.js';
 import {
   CreateExpedienteRepuestoDTO,
@@ -7,6 +8,7 @@ import {
   HistorialExpedienteRepuesto,
   UpdateExpedienteRepuestoDTO,
 } from '../types.js';
+import type { PdfDocumentDefinition } from '../utils/pdfTypes.js';
 
 const TABLA = 'tbl_86_expediente_repuesto';
 const HIST = 'tbl_87_historial_expediente_repuesto';
@@ -560,5 +562,260 @@ export const deleteExpediente = async (req: Request, res: Response): Promise<voi
   } catch (error) {
     console.error('Error al eliminar expediente:', error);
     res.status(500).json({ success: false, error: 'Error al eliminar expediente' });
+  }
+};
+
+const ESTADO_LABEL: Record<string, string> = {
+  MAQUINA_A_BODEGA: 'Máquina → Bodega',
+  BODEGA_A_PROVEEDOR: 'Bodega → Proveedor',
+  PROVEEDOR_A_BODEGA: 'Proveedor → Bodega',
+  BODEGA_A_MAQUINA: 'Bodega → Máquina',
+};
+
+function parseReporteFiltros(query: Request['query']): {
+  ok: true;
+  fechaDesde: string;
+  fechaHasta: string;
+  idMaquina: number | null;
+  estado: string | null;
+} | { ok: false; error: string } {
+  const fechaDesde = toDate(query.fecha_desde);
+  const fechaHasta = toDate(query.fecha_hasta);
+  if (!fechaDesde || !fechaHasta) {
+    return { ok: false, error: 'Las fechas desde y hasta son requeridas (YYYY-MM-DD)' };
+  }
+  if (fechaDesde > fechaHasta) {
+    return { ok: false, error: 'La fecha desde no puede ser mayor que la fecha hasta' };
+  }
+
+  let idMaquina: number | null = null;
+  if (query.idmaquina != null && String(query.idmaquina).trim() !== '') {
+    const n = Number(query.idmaquina);
+    if (!Number.isInteger(n) || n < 1) {
+      return { ok: false, error: 'idmaquina inválido' };
+    }
+    idMaquina = n;
+  }
+
+  let estado: string | null = null;
+  if (query.estado != null && String(query.estado).trim() !== '') {
+    const e = String(query.estado).trim();
+    if (!ESTADOS.includes(e as EstadoExpedienteRepuesto)) {
+      return { ok: false, error: 'Estado inválido' };
+    }
+    estado = e;
+  }
+
+  return { ok: true, fechaDesde, fechaHasta, idMaquina, estado };
+}
+
+async function consultarReporteExpedientes(filtros: {
+  fechaDesde: string;
+  fechaHasta: string;
+  idMaquina: number | null;
+  estado: string | null;
+}) {
+  const params: Array<string | number> = [filtros.fechaDesde, filtros.fechaHasta];
+  let sql = `${SELECT_ALL}
+    WHERE e.fecha_recepcion_86 >= $1 AND e.fecha_recepcion_86 <= $2`;
+  let n = 3;
+  if (filtros.idMaquina != null) {
+    sql += ` AND e.idmaquina_86 = $${n}`;
+    params.push(filtros.idMaquina);
+    n++;
+  }
+  if (filtros.estado) {
+    sql += ` AND e.estado_86 = $${n}`;
+    params.push(filtros.estado);
+  }
+  sql += ` ORDER BY e.fecha_recepcion_86 DESC, e.idexpediente_86 DESC`;
+  return pool.query(sql, params);
+}
+
+/** Listado filtrado para Excel / vista previa */
+export const getReporteDatos = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const parsed = parseReporteFiltros(req.query);
+    if (!parsed.ok) {
+      res.status(400).json({ success: false, error: parsed.error });
+      return;
+    }
+    const result = await consultarReporteExpedientes(parsed);
+    res.json({ success: true, data: result.rows, count: result.rows.length });
+  } catch (error) {
+    console.error('Error al obtener reporte expedientes:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Error al obtener los datos del reporte',
+      message: error instanceof Error ? error.message : 'Error desconocido',
+    });
+  }
+};
+
+/** PDF del listado filtrado por recepción, máquina y estado */
+export const generarReportePDF = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const parsed = parseReporteFiltros(req.query);
+    if (!parsed.ok) {
+      res.status(400).json({ success: false, error: parsed.error });
+      return;
+    }
+
+    const result = await consultarReporteExpedientes(parsed);
+
+    const fonts = {
+      Roboto: {
+        normal: 'Helvetica',
+        bold: 'Helvetica-Bold',
+        italics: 'Helvetica-Oblique',
+        bolditalics: 'Helvetica-BoldOblique',
+      },
+    };
+    const printer = new PdfPrinter(fonts);
+
+    const formatDate = (date: Date | string): string => {
+      const d = typeof date === 'string' ? new Date(date) : date;
+      if (Number.isNaN(d.getTime())) return String(date).slice(0, 10);
+      return d.toLocaleDateString('es-CL', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' });
+    };
+
+    const formatMoney = (v: unknown): string => {
+      if (v == null || v === '') return '—';
+      const n = Number(v);
+      if (!Number.isFinite(n)) return '—';
+      return `$${Math.round(n).toLocaleString('es-CL')}`;
+    };
+
+    const tableBody: unknown[][] = [
+      [
+        { text: 'Folio', style: 'tableHeader', alignment: 'center' },
+        { text: 'Estado', style: 'tableHeader', alignment: 'center' },
+        { text: 'Máquina', style: 'tableHeader', alignment: 'center' },
+        { text: 'Repuesto', style: 'tableHeader', alignment: 'center' },
+        { text: 'Cant.', style: 'tableHeader', alignment: 'center' },
+        { text: 'Responsable', style: 'tableHeader', alignment: 'center' },
+        { text: 'Proveedor', style: 'tableHeader', alignment: 'center' },
+        { text: 'Valor', style: 'tableHeader', alignment: 'center' },
+        { text: 'Recepción', style: 'tableHeader', alignment: 'center' },
+      ],
+    ];
+
+    result.rows.forEach((row, index) => {
+      const bg = index % 2 === 0 ? '#f9f9f9' : '#ffffff';
+      const maquina = [row.maquina_numinterno, row.maquina_ppu].filter(Boolean).join(' ');
+      const repuesto = [row.repuesto_codigo, row.repuesto_nombre].filter(Boolean).join(' — ');
+      tableBody.push([
+        { text: row.folio_86 || '—', style: 'tableCell', fillColor: bg },
+        { text: ESTADO_LABEL[row.estado_86] || row.estado_86 || '—', style: 'tableCell', fillColor: bg, fontSize: 7 },
+        { text: maquina || '—', style: 'tableCell', fillColor: bg },
+        { text: repuesto || '—', style: 'tableCell', fillColor: bg },
+        { text: String(row.cantidad_86 ?? 1), style: 'tableCell', fillColor: bg, alignment: 'right' },
+        { text: String(row.responsable_nombre || '—').trim(), style: 'tableCell', fillColor: bg, fontSize: 7 },
+        { text: row.proveedor_nombre || '—', style: 'tableCell', fillColor: bg },
+        { text: formatMoney(row.valor_reparacion_86), style: 'tableCell', fillColor: bg, alignment: 'right' },
+        { text: formatDate(row.fecha_recepcion_86), style: 'tableCell', fillColor: bg, alignment: 'center' },
+      ]);
+    });
+
+    const filtros: string[] = [
+      `Recepción: ${formatDate(parsed.fechaDesde)} — ${formatDate(parsed.fechaHasta)}`,
+    ];
+    if (parsed.idMaquina != null) {
+      const mq = await pool.query(
+        `SELECT numinterno_11::text AS n, ppu_11 FROM tbl_11_maquina WHERE idmaquina_11 = $1`,
+        [parsed.idMaquina]
+      );
+      if (mq.rows[0]) {
+        filtros.push(`Máquina: ${mq.rows[0].n || ''} ${mq.rows[0].ppu_11 || ''}`.trim());
+      } else {
+        filtros.push(`Máquina ID: ${parsed.idMaquina}`);
+      }
+    } else {
+      filtros.push('Máquina: TODAS');
+    }
+    filtros.push(
+      parsed.estado
+        ? `Estado: ${ESTADO_LABEL[parsed.estado] || parsed.estado}`
+        : 'Estado: TODOS'
+    );
+
+    const docDefinition: PdfDocumentDefinition = {
+      pageSize: 'A4',
+      pageOrientation: 'landscape',
+      pageMargins: [28, 50, 28, 40],
+      header: {
+        text: 'REPORTE DE EXPEDIENTES DE REPUESTO',
+        style: 'headerTitle',
+        alignment: 'center',
+        margin: [0, 16, 0, 8],
+      },
+      content: [
+        {
+          text: `Generado: ${new Date().toLocaleString('es-CL')}`,
+          style: 'footer',
+          margin: [0, 0, 0, 6],
+        },
+        {
+          text: filtros.join(' | '),
+          style: 'footer',
+          margin: [0, 0, 0, 6],
+        },
+        {
+          text: `Total: ${result.rows.length} registro(s)`,
+          style: 'footer',
+          bold: true,
+          margin: [0, 0, 0, 12],
+        },
+        {
+          table: {
+            headerRows: 1,
+            widths: [78, 78, 70, '*', 28, 90, 55, 55, 58],
+            body: tableBody,
+          },
+          layout: {
+            hLineWidth: (i: number, node: { table: { body: unknown[] } }) =>
+              i === 0 || i === node.table.body.length ? 1 : 0.5,
+            vLineWidth: () => 0.5,
+            hLineColor: () => '#cccccc',
+            vLineColor: () => '#cccccc',
+            paddingLeft: () => 4,
+            paddingRight: () => 4,
+            paddingTop: () => 2,
+            paddingBottom: () => 2,
+          },
+        },
+      ],
+      styles: {
+        headerTitle: { fontSize: 14, bold: true, color: '#1a1a1a' },
+        tableHeader: {
+          bold: true,
+          fontSize: 8,
+          color: '#ffffff',
+          fillColor: '#1e3a5f',
+          alignment: 'center',
+        },
+        tableCell: { fontSize: 8, color: '#333333' },
+        footer: { fontSize: 9, color: '#666666' },
+      },
+      defaultStyle: { font: 'Roboto', fontSize: 9 },
+    };
+
+    const pdfDoc = printer.createPdfKitDocument(docDefinition);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename=expedientes-${parsed.fechaDesde}_${parsed.fechaHasta}.pdf`
+    );
+    pdfDoc.pipe(res);
+    pdfDoc.end();
+  } catch (error) {
+    console.error('Error al generar PDF expedientes:', error);
+    if (!res.headersSent) {
+      res.status(500).json({
+        success: false,
+        error: 'Error al generar el reporte PDF',
+        message: error instanceof Error ? error.message : 'Error desconocido',
+      });
+    }
   }
 };

@@ -2,9 +2,11 @@ import { Router } from 'express';
 import {
   createExpediente,
   deleteExpediente,
+  generarReportePDF,
   getAllExpedientes,
   getExpedienteById,
   getGarantiasExpediente,
+  getReporteDatos,
   getResumenExpedientes,
   updateExpediente,
 } from '../controllers/expedienteRepuestoController.js';
@@ -14,6 +16,8 @@ const router = Router();
 router.get('/', getAllExpedientes);
 router.get('/resumen', getResumenExpedientes);
 router.get('/garantias', getGarantiasExpediente);
+router.get('/reporte/datos', getReporteDatos);
+router.get('/reporte/pdf', generarReportePDF);
 router.get('/:id', getExpedienteById);
 router.post('/', createExpediente);
 router.put('/:id', updateExpediente);

@@ -1,17 +1,19 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import './BodegaView.css';
 import './ReportesNeumaticoView.css';
+import SearchableSelect from './shared/SearchableSelect';
 import { exportToExcel } from '../utils/exportUtils';
-import { showSuccess } from '../utils/swal';
-import { apiFetch, apiUrl } from '../lib/apiClient';
+import { showError, showSuccess } from '../utils/swal';
+import { apiFetch, apiUrl, openAuthenticatedBlob } from '../lib/apiClient';
 
-type Tab = 'resumen' | 'garantia';
+type Tab = 'listado' | 'resumen' | 'garantia';
 
 interface ApiResponse<T = unknown> {
   success: boolean;
   data?: T;
   error?: string;
   umbralDias?: number;
+  count?: number;
 }
 
 interface PorEstado {
@@ -41,6 +43,20 @@ interface Garantia {
   dias_vida?: number | null;
 }
 
+interface ExpedienteListado {
+  folio_86?: string;
+  estado_86?: string;
+  maquina_numinterno?: string;
+  maquina_ppu?: string;
+  repuesto_codigo?: string;
+  repuesto_nombre?: string;
+  cantidad_86?: number;
+  responsable_nombre?: string;
+  proveedor_nombre?: string | null;
+  valor_reparacion_86?: number | null;
+  fecha_recepcion_86?: string;
+}
+
 const ESTADOS: Record<string, string> = {
   MAQUINA_A_BODEGA: 'Máquina → Bodega',
   BODEGA_A_PROVEEDOR: 'Bodega → Proveedor',
@@ -50,15 +66,88 @@ const ESTADOS: Record<string, string> = {
 
 const fechaCorta = (v?: string | null) => (v ? String(v).slice(0, 10) : '—');
 
+function primerDiaMes(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`;
+}
+
+function hoyIso(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+const moneyCl = (v?: number | null) => {
+  if (v == null || !Number.isFinite(Number(v))) return '—';
+  return `$${Math.round(Number(v)).toLocaleString('es-CL')}`;
+};
+
 const ReportesExpedienteRepuestoView: React.FC = () => {
-  const [tab, setTab] = useState<Tab>('resumen');
+  const [tab, setTab] = useState<Tab>('listado');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [porEstado, setPorEstado] = useState<PorEstado[]>([]);
   const [enProveedor, setEnProveedor] = useState<EnProveedor[]>([]);
   const [garantias, setGarantias] = useState<Garantia[]>([]);
+  const [listado, setListado] = useState<ExpedienteListado[]>([]);
   const [umbral, setUmbral] = useState(180);
   const [umbralAplicado, setUmbralAplicado] = useState(180);
+
+  const [fechaDesde, setFechaDesde] = useState(primerDiaMes);
+  const [fechaHasta, setFechaHasta] = useState(hoyIso);
+  const [idMaquina, setIdMaquina] = useState('');
+  const [estado, setEstado] = useState('');
+  const [maquinas, setMaquinas] = useState<Array<{
+    idmaquina_11: number;
+    numinterno_11?: string | number;
+    ppu_11?: string;
+    descripcion_11?: string;
+  }>>([]);
+
+  const maquinaOptions = useMemo(
+    () =>
+      maquinas.map((m) => ({
+        value: String(m.idmaquina_11),
+        label: `${m.numinterno_11 || m.idmaquina_11} ${m.ppu_11 || ''} ${m.descripcion_11 ? `(${m.descripcion_11})` : ''}`.trim(),
+      })),
+    [maquinas]
+  );
+
+  useEffect(() => {
+    void (async () => {
+      try {
+        const res = await apiFetch(apiUrl('/maquinas'));
+        const data = await res.json();
+        const rows = Array.isArray(data?.data) ? data.data : Array.isArray(data) ? data : [];
+        setMaquinas(rows);
+      } catch {
+        setMaquinas([]);
+      }
+    })();
+  }, []);
+
+  const buildListadoParams = () => {
+    const params = new URLSearchParams();
+    params.set('fecha_desde', fechaDesde);
+    params.set('fecha_hasta', fechaHasta);
+    if (idMaquina) params.set('idmaquina', idMaquina);
+    if (estado) params.set('estado', estado);
+    return params;
+  };
+
+  const cargarListado = async () => {
+    if (!fechaDesde || !fechaHasta) {
+      throw new Error('Indicá fecha desde y hasta');
+    }
+    if (fechaDesde > fechaHasta) {
+      throw new Error('La fecha desde no puede ser mayor que la hasta');
+    }
+    const res = await apiFetch(apiUrl(`/expedientes-repuesto/reporte/datos?${buildListadoParams()}`));
+    const data: ApiResponse<ExpedienteListado[]> = await res.json();
+    if (!data.success || !Array.isArray(data.data)) {
+      throw new Error(data.error || 'No se pudo cargar el listado');
+    }
+    setListado(data.data);
+  };
 
   const cargarResumen = async () => {
     const res = await apiFetch(apiUrl('/expedientes-repuesto/resumen'));
@@ -84,7 +173,8 @@ const ReportesExpedienteRepuestoView: React.FC = () => {
     try {
       setLoading(true);
       setError('');
-      if (tipo === 'resumen') await cargarResumen();
+      if (tipo === 'listado') await cargarListado();
+      else if (tipo === 'resumen') await cargarResumen();
       else await cargarGarantias();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Error de conexión');
@@ -94,11 +184,35 @@ const ReportesExpedienteRepuestoView: React.FC = () => {
   };
 
   useEffect(() => {
-    void consultar('resumen');
+    void consultar('listado');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const exportar = () => {
+  const exportarExcel = () => {
+    if (tab === 'listado') {
+      if (listado.length === 0) {
+        void showError('Excel', 'No hay filas para exportar. Consultá primero.');
+        return;
+      }
+      exportToExcel(
+        listado.map((r) => ({
+          Folio: r.folio_86,
+          Estado: ESTADOS[r.estado_86 || ''] || r.estado_86,
+          Máquina: [r.maquina_numinterno, r.maquina_ppu].filter(Boolean).join(' '),
+          Repuesto: `${r.repuesto_codigo || ''} ${r.repuesto_nombre || ''}`.trim(),
+          Cantidad: r.cantidad_86 ?? 1,
+          Responsable: (r.responsable_nombre || '').trim(),
+          Proveedor: r.proveedor_nombre || '',
+          Valor: r.valor_reparacion_86 ?? '',
+          Recepción: fechaCorta(r.fecha_recepcion_86),
+        })),
+        `expedientes_${fechaDesde}_${fechaHasta}`,
+        'Expedientes'
+      );
+      void showSuccess('Exportación', 'El Excel se descargó.');
+      return;
+    }
+
     if (tab === 'resumen') {
       exportToExcel(
         [
@@ -140,8 +254,24 @@ const ReportesExpedienteRepuestoView: React.FC = () => {
     void showSuccess('Exportación', 'El Excel se descargó.');
   };
 
-  const conteo = (estado: string) =>
-    Number(porEstado.find((r) => r.estado_86 === estado)?.n || 0);
+  const exportarPdf = async () => {
+    if (tab !== 'listado') {
+      await showError('PDF', 'El PDF con filtros está en la pestaña «Listado filtrado».');
+      return;
+    }
+    if (!fechaDesde || !fechaHasta) {
+      await showError('Validación', 'Las fechas desde y hasta son requeridas');
+      return;
+    }
+    try {
+      await openAuthenticatedBlob(`/expedientes-repuesto/reporte/pdf?${buildListadoParams()}`);
+    } catch (err) {
+      await showError('PDF', err instanceof Error ? err.message : 'No se pudo generar el PDF');
+    }
+  };
+
+  const conteo = (estadoKey: string) =>
+    Number(porEstado.find((r) => r.estado_86 === estadoKey)?.n || 0);
 
   return (
     <div className="bodega-view">
@@ -151,15 +281,20 @@ const ReportesExpedienteRepuestoView: React.FC = () => {
           <button type="button" className="btn-primary" onClick={() => void consultar()} disabled={loading}>
             Consultar
           </button>
-          <button type="button" className="btn-secondary" onClick={exportar} disabled={loading}>
+          <button type="button" className="btn-secondary" onClick={exportarExcel} disabled={loading}>
             Excel
           </button>
+          {tab === 'listado' && (
+            <button type="button" className="btn-secondary" onClick={() => void exportarPdf()} disabled={loading}>
+              PDF
+            </button>
+          )}
         </div>
       </div>
 
       <p className="reportes-neumatico-note">
-        Un expediente = un viaje. La garantía compara un daño nuevo con la última instalación cerrada
-        del mismo tipo en esa máquina (no reabre la fila anterior).
+        El listado filtra por fecha de recepción, máquina y estado (mismo criterio que el tablero).
+        Resumen y garantía siguen como paneles rápidos.
       </p>
 
       {error && (
@@ -169,6 +304,15 @@ const ReportesExpedienteRepuestoView: React.FC = () => {
       )}
 
       <div className="reportes-neumatico-tabs" role="tablist" aria-label="Tipo de reporte">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'listado'}
+          className={`reportes-neumatico-tab${tab === 'listado' ? ' is-active' : ''}`}
+          onClick={() => { setTab('listado'); void consultar('listado'); }}
+        >
+          Listado filtrado
+        </button>
         <button
           type="button"
           role="tab"
@@ -188,6 +332,101 @@ const ReportesExpedienteRepuestoView: React.FC = () => {
           Candidatos a garantía
         </button>
       </div>
+
+      {tab === 'listado' && (
+        <>
+          <div className="reportes-neumatico-filters" aria-label="Filtros del listado">
+            <div className="form-group">
+              <label htmlFor="exp-rep-desde">Fecha desde</label>
+              <input
+                id="exp-rep-desde"
+                className="form-input"
+                type="date"
+                value={fechaDesde}
+                onChange={(e) => setFechaDesde(e.target.value)}
+              />
+            </div>
+            <div className="form-group">
+              <label htmlFor="exp-rep-hasta">Fecha hasta</label>
+              <input
+                id="exp-rep-hasta"
+                className="form-input"
+                type="date"
+                value={fechaHasta}
+                onChange={(e) => setFechaHasta(e.target.value)}
+              />
+            </div>
+            <div className="form-group">
+              <label htmlFor="exp-rep-maq">Máquina</label>
+              <SearchableSelect
+                id="exp-rep-maq"
+                value={idMaquina}
+                onChange={setIdMaquina}
+                options={maquinaOptions}
+                placeholder="Todas las máquinas"
+                aria-label="Filtrar por máquina"
+              />
+            </div>
+            <div className="form-group">
+              <label htmlFor="exp-rep-est">Estado</label>
+              <select
+                id="exp-rep-est"
+                className="form-input"
+                value={estado}
+                onChange={(e) => setEstado(e.target.value)}
+              >
+                <option value="">Todos</option>
+                {Object.entries(ESTADOS).map(([value, label]) => (
+                  <option key={value} value={value}>{label}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <p className="reportes-neumatico-note">
+            {loading ? 'Consultando…' : `Mostrando ${listado.length} registro(s).`}
+          </p>
+
+          <div className="table-container">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Folio</th>
+                  <th>Estado</th>
+                  <th>Máquina</th>
+                  <th>Repuesto</th>
+                  <th>Cant.</th>
+                  <th>Responsable</th>
+                  <th>Proveedor</th>
+                  <th>Valor</th>
+                  <th>Recepción</th>
+                </tr>
+              </thead>
+              <tbody>
+                {loading ? (
+                  <tr><td colSpan={9}>Cargando...</td></tr>
+                ) : listado.length === 0 ? (
+                  <tr><td colSpan={9}>Sin expedientes para esos filtros.</td></tr>
+                ) : (
+                  listado.map((r) => (
+                    <tr key={r.folio_86}>
+                      <td>{r.folio_86}</td>
+                      <td>{ESTADOS[r.estado_86 || ''] || r.estado_86}</td>
+                      <td>{[r.maquina_numinterno, r.maquina_ppu].filter(Boolean).join(' ')}</td>
+                      <td>{r.repuesto_codigo ? `${r.repuesto_codigo} — ` : ''}{r.repuesto_nombre}</td>
+                      <td>{r.cantidad_86 ?? 1}</td>
+                      <td>{(r.responsable_nombre || '').trim() || '—'}</td>
+                      <td>{r.proveedor_nombre || '—'}</td>
+                      <td>{moneyCl(r.valor_reparacion_86)}</td>
+                      <td>{fechaCorta(r.fecha_recepcion_86)}</td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
 
       {tab === 'resumen' && (
         <>
