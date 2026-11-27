@@ -95,12 +95,19 @@ const ReportesExpedienteRepuestoView: React.FC = () => {
   const [fechaDesde, setFechaDesde] = useState(primerDiaMes);
   const [fechaHasta, setFechaHasta] = useState(hoyIso);
   const [idMaquina, setIdMaquina] = useState('');
+  const [idRepuesto, setIdRepuesto] = useState('');
   const [estado, setEstado] = useState('');
   const [maquinas, setMaquinas] = useState<Array<{
     idmaquina_11: number;
     numinterno_11?: string | number;
     ppu_11?: string;
     descripcion_11?: string;
+  }>>([]);
+  const [repuestos, setRepuestos] = useState<Array<{
+    idrepuestodanado_57: number;
+    codigo_57?: string;
+    nombre_57?: string;
+    activo_57?: boolean;
   }>>([]);
 
   const maquinaOptions = useMemo(
@@ -112,15 +119,32 @@ const ReportesExpedienteRepuestoView: React.FC = () => {
     [maquinas]
   );
 
+  const repuestoOptions = useMemo(
+    () =>
+      repuestos
+        .filter((r) => r.activo_57 !== false)
+        .map((r) => ({
+          value: String(r.idrepuestodanado_57),
+          label: `${r.codigo_57 || ''} — ${r.nombre_57 || ''}`.replace(/^ — /, ''),
+        }))
+        .sort((a, b) => a.label.localeCompare(b.label, 'es')),
+    [repuestos]
+  );
+
   useEffect(() => {
     void (async () => {
       try {
-        const res = await apiFetch(apiUrl('/maquinas'));
-        const data = await res.json();
-        const rows = Array.isArray(data?.data) ? data.data : Array.isArray(data) ? data : [];
-        setMaquinas(rows);
+        const [resMaq, resRep] = await Promise.all([
+          apiFetch(apiUrl('/maquinas')),
+          apiFetch(apiUrl('/repuestos-danados')),
+        ]);
+        const dataMaq = await resMaq.json();
+        const dataRep = await resRep.json();
+        setMaquinas(Array.isArray(dataMaq?.data) ? dataMaq.data : Array.isArray(dataMaq) ? dataMaq : []);
+        setRepuestos(Array.isArray(dataRep?.data) ? dataRep.data : Array.isArray(dataRep) ? dataRep : []);
       } catch {
         setMaquinas([]);
+        setRepuestos([]);
       }
     })();
   }, []);
@@ -130,6 +154,7 @@ const ReportesExpedienteRepuestoView: React.FC = () => {
     params.set('fecha_desde', fechaDesde);
     params.set('fecha_hasta', fechaHasta);
     if (idMaquina) params.set('idmaquina', idMaquina);
+    if (idRepuesto) params.set('idrepuesto', idRepuesto);
     if (estado) params.set('estado', estado);
     return params;
   };
@@ -293,7 +318,7 @@ const ReportesExpedienteRepuestoView: React.FC = () => {
       </div>
 
       <p className="reportes-neumatico-note">
-        El listado filtra por fecha de recepción, máquina y estado (mismo criterio que el tablero).
+        El listado filtra por fecha de recepción, máquina, tipo de repuesto y estado.
         Resumen y garantía siguen como paneles rápidos.
       </p>
 
@@ -335,7 +360,7 @@ const ReportesExpedienteRepuestoView: React.FC = () => {
 
       {tab === 'listado' && (
         <>
-          <div className="reportes-neumatico-filters" aria-label="Filtros del listado">
+          <div className="reportes-expediente-filters" aria-label="Filtros del listado">
             <div className="form-group">
               <label htmlFor="exp-rep-desde">Fecha desde</label>
               <input
@@ -365,6 +390,17 @@ const ReportesExpedienteRepuestoView: React.FC = () => {
                 options={maquinaOptions}
                 placeholder="Todas las máquinas"
                 aria-label="Filtrar por máquina"
+              />
+            </div>
+            <div className="form-group">
+              <label htmlFor="exp-rep-tipo">Repuesto</label>
+              <SearchableSelect
+                id="exp-rep-tipo"
+                value={idRepuesto}
+                onChange={setIdRepuesto}
+                options={repuestoOptions}
+                placeholder="Todos los repuestos"
+                aria-label="Filtrar por tipo de repuesto"
               />
             </div>
             <div className="form-group">

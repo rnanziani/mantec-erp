@@ -577,6 +577,7 @@ function parseReporteFiltros(query: Request['query']): {
   fechaDesde: string;
   fechaHasta: string;
   idMaquina: number | null;
+  idRepuesto: number | null;
   estado: string | null;
 } | { ok: false; error: string } {
   const fechaDesde = toDate(query.fecha_desde);
@@ -597,6 +598,15 @@ function parseReporteFiltros(query: Request['query']): {
     idMaquina = n;
   }
 
+  let idRepuesto: number | null = null;
+  if (query.idrepuesto != null && String(query.idrepuesto).trim() !== '') {
+    const n = Number(query.idrepuesto);
+    if (!Number.isInteger(n) || n < 1) {
+      return { ok: false, error: 'idrepuesto inválido' };
+    }
+    idRepuesto = n;
+  }
+
   let estado: string | null = null;
   if (query.estado != null && String(query.estado).trim() !== '') {
     const e = String(query.estado).trim();
@@ -606,13 +616,14 @@ function parseReporteFiltros(query: Request['query']): {
     estado = e;
   }
 
-  return { ok: true, fechaDesde, fechaHasta, idMaquina, estado };
+  return { ok: true, fechaDesde, fechaHasta, idMaquina, idRepuesto, estado };
 }
 
 async function consultarReporteExpedientes(filtros: {
   fechaDesde: string;
   fechaHasta: string;
   idMaquina: number | null;
+  idRepuesto: number | null;
   estado: string | null;
 }) {
   const params: Array<string | number> = [filtros.fechaDesde, filtros.fechaHasta];
@@ -622,6 +633,11 @@ async function consultarReporteExpedientes(filtros: {
   if (filtros.idMaquina != null) {
     sql += ` AND e.idmaquina_86 = $${n}`;
     params.push(filtros.idMaquina);
+    n++;
+  }
+  if (filtros.idRepuesto != null) {
+    sql += ` AND e.idrepuestodanado_86 = $${n}`;
+    params.push(filtros.idRepuesto);
     n++;
   }
   if (filtros.estado) {
@@ -732,6 +748,21 @@ export const generarReportePDF = async (req: Request, res: Response): Promise<vo
       }
     } else {
       filtros.push('Máquina: TODAS');
+    }
+    if (parsed.idRepuesto != null) {
+      const rp = await pool.query(
+        `SELECT codigo_57, nombre_57 FROM tbl_57_repuesto_danado WHERE idrepuestodanado_57 = $1`,
+        [parsed.idRepuesto]
+      );
+      if (rp.rows[0]) {
+        filtros.push(
+          `Repuesto: ${[rp.rows[0].codigo_57, rp.rows[0].nombre_57].filter(Boolean).join(' — ')}`
+        );
+      } else {
+        filtros.push(`Repuesto ID: ${parsed.idRepuesto}`);
+      }
+    } else {
+      filtros.push('Repuesto: TODOS');
     }
     filtros.push(
       parsed.estado

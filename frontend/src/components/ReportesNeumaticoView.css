@@ -6,9 +6,26 @@
   margin-bottom: 16px;
 }
 
-.reportes-neumatico-filters .form-group {
+/* 5 filtros: 1 col → 2 → 3 → 5 (mobile-first) */
+.reportes-expediente-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  align-items: end;
+  margin-bottom: 16px;
+}
+
+.reportes-neumatico-filters .form-group,
+.reportes-expediente-filters .form-group {
   margin-bottom: 0;
   min-width: 0;
+}
+
+.reportes-expediente-filters .searchable-select,
+.reportes-expediente-filters input,
+.reportes-expediente-filters select {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .reportes-neumatico-actions {
@@ -49,6 +66,24 @@
   margin: 20px 0 8px;
   font-size: 1rem;
   color: #1e3a5f;
+}
+
+@media (min-width: 700px) {
+  .reportes-expediente-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1000px) {
+  .reportes-expediente-filters {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1200px) {
+  .reportes-expediente-filters {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 1100px) {
