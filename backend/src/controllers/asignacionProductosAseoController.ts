@@ -250,9 +250,10 @@ export const updateProducto = async (req: Request, res: Response): Promise<void>
     }
 
     values.push(id);
+    // tbl_10_productoaseo no tiene created_at/updated_at: no tocar timestamps.
     const query = `
       UPDATE ${TABLA_PRODUCTO}
-      SET ${updates.join(', ')}, updated_at = CURRENT_TIMESTAMP
+      SET ${updates.join(', ')}
       WHERE idproductoaseo_10 = $${paramCount}
       RETURNING idproductoaseo_10, productoaseo_10, um_10, enuso_10, valorpordefecto_10, orden_10
     `;
@@ -268,10 +269,11 @@ export const updateProducto = async (req: Request, res: Response): Promise<void>
     res.json(response);
   } catch (error) {
     console.error('Error al actualizar producto:', error);
+    const detail = error instanceof Error ? error.message : 'Error desconocido';
     const response: ApiResponse<null> = {
       success: false,
       error: 'Error al actualizar el producto',
-      message: error instanceof Error ? error.message : 'Error desconocido'
+      message: detail
     };
     res.status(500).json(response);
   }
