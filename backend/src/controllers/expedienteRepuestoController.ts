@@ -608,8 +608,10 @@ function parseReporteFiltros(query: Request['query']): {
   }
 
   let estado: string | null = null;
-  if (query.estado != null && String(query.estado).trim() !== '') {
-    const e = String(query.estado).trim();
+  // Acepta estado_86 (preferido) o estado (compatibilidad).
+  const estadoRaw = query.estado_86 ?? query.estado;
+  if (estadoRaw != null && String(estadoRaw).trim() !== '') {
+    const e = String(estadoRaw).trim();
     if (!ESTADOS.includes(e as EstadoExpedienteRepuesto)) {
       return { ok: false, error: 'Estado inválido' };
     }

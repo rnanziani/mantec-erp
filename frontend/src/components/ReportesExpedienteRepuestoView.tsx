@@ -4,7 +4,7 @@ import './ReportesNeumaticoView.css';
 import SearchableSelect from './shared/SearchableSelect';
 import { exportToExcel } from '../utils/exportUtils';
 import { showError, showSuccess } from '../utils/swal';
-import { apiFetch, apiUrl, openAuthenticatedBlob } from '../lib/apiClient';
+import { apiFetch, openAuthenticatedBlob } from '../lib/apiClient';
 
 type Tab = 'listado' | 'resumen' | 'garantia';
 
@@ -46,6 +46,8 @@ interface Garantia {
 interface ExpedienteListado {
   folio_86?: string;
   estado_86?: string;
+  idmaquina_86?: number;
+  idrepuestodanado_86?: number;
   maquina_numinterno?: string;
   maquina_ppu?: string;
   repuesto_codigo?: string;
@@ -56,6 +58,14 @@ interface ExpedienteListado {
   valor_reparacion_86?: number | null;
   fecha_recepcion_86?: string;
 }
+
+type FiltrosListado = {
+  fechaDesde: string;
+  fechaHasta: string;
+  idMaquina: string;
+  idRepuesto: string;
+  estado: string;
+};
 
 const ESTADOS: Record<string, string> = {
   MAQUINA_A_BODEGA: 'Máquina → Bodega',
@@ -96,7 +106,7 @@ const ReportesExpedienteRepuestoView: React.FC = () => {
   const [fechaHasta, setFechaHasta] = useState(hoyIso);
   const [idMaquina, setIdMaquina] = useState('');
   const [idRepuesto, setIdRepuesto] = useState('');
-  const [estado, setEstado] = useState('');
+  const [filtroEstado, setFiltroEstado] = useState('');
   const [maquinas, setMaquinas] = useState<Array<{
     idmaquina_11: number;
     numinterno_11?: string | number;
@@ -109,6 +119,14 @@ const ReportesExpedienteRepuestoView: React.FC = () => {
     nombre_57?: string;
     activo_57?: boolean;
   }>>([]);
+
+  const filtrosActuales = (): FiltrosListado => ({
+    fechaDesde,
+    fechaHasta,
+    idMaquina,
+    idRepuesto,
+    estado: filtroEstado,
+  });
 
   const maquinaOptions = useMemo(
     () =>
@@ -135,8 +153,8 @@ const ReportesExpedienteRepuestoView: React.FC = () => {
     void (async () => {
       try {
         const [resMaq, resRep] = await Promise.all([
-          apiFetch(apiUrl('/maquinas')),
-          apiFetch(apiUrl('/repuestos-danados')),
+          apiFetch('/maquinas'),
+          apiFetch('/repuestos-danados'),
         ]);
         const dataMaq = await resMaq.json();
         const dataRep = await resRep.json();
@@ -149,33 +167,50 @@ const ReportesExpedienteRepuestoView: React.FC = () => {
     })();
   }, []);
 
-  const buildListadoParams = () => {
+  const buildListadoParams = (f: FiltrosListado) => {
     const params = new URLSearchParams();
-    params.set('fecha_desde', fechaDesde);
-    params.set('fecha_hasta', fechaHasta);
-    if (idMaquina) params.set('idmaquina', idMaquina);
-    if (idRepuesto) params.set('idrepuesto', idRepuesto);
-    if (estado) params.set('estado', estado);
+    params.set('fecha_desde', f.fechaDesde);
+    params.set('fecha_hasta', f.fechaHasta);
+    if (f.idMaquina) params.set('idmaquina', f.idMaquina);
+    if (f.idRepuesto) params.set('idrepuesto', f.idRepuesto);
+    // estado_86: nombre alineado a la columna (evita ambigüedad con "estado")
+    if (f.estado) params.set('estado_86', f.estado);
     return params;
   };
 
-  const cargarListado = async () => {
-    if (!fechaDesde || !fechaHasta) {
+  const aplicarFiltrosLocales = (rows: ExpedienteListado[], f: FiltrosListado) => {
+    let out = rows;
+    if (f.idMaquina) {
+      out = out.filter((r) => String(r.idmaquina_86 ?? '') === f.idMaquina);
+    }
+    if (f.idRepuesto) {
+      out = out.filter((r) => String(r.idrepuestodanado_86 ?? '') === f.idRepuesto);
+    }
+    if (f.estado) {
+      out = out.filter((r) => r.estado_86 === f.estado);
+    }
+    return out;
+  };
+
+  const cargarListado = async (overrides?: Partial<FiltrosListado>) => {
+    const f: FiltrosListado = { ...filtrosActuales(), ...overrides };
+    if (!f.fechaDesde || !f.fechaHasta) {
       throw new Error('Indicá fecha desde y hasta');
     }
-    if (fechaDesde > fechaHasta) {
+    if (f.fechaDesde > f.fechaHasta) {
       throw new Error('La fecha desde no puede ser mayor que la hasta');
     }
-    const res = await apiFetch(apiUrl(`/expedientes-repuesto/reporte/datos?${buildListadoParams()}`));
+    const res = await apiFetch(`/expedientes-repuesto/reporte/datos?${buildListadoParams(f)}`);
     const data: ApiResponse<ExpedienteListado[]> = await res.json();
     if (!data.success || !Array.isArray(data.data)) {
       throw new Error(data.error || 'No se pudo cargar el listado');
     }
-    setListado(data.data);
+    // Red de seguridad: si el backend no filtró estado/máquina/repuesto, lo aplicamos acá.
+    setListado(aplicarFiltrosLocales(data.data, f));
   };
 
   const cargarResumen = async () => {
-    const res = await apiFetch(apiUrl('/expedientes-repuesto/resumen'));
+    const res = await apiFetch('/expedientes-repuesto/resumen');
     const data: ApiResponse<{ porEstado: PorEstado[]; enProveedor: EnProveedor[] }> = await res.json();
     if (!data.success || !data.data) {
       throw new Error(data.error || 'No se pudo cargar el resumen');
@@ -185,7 +220,7 @@ const ReportesExpedienteRepuestoView: React.FC = () => {
   };
 
   const cargarGarantias = async (dias = umbral) => {
-    const res = await apiFetch(apiUrl(`/expedientes-repuesto/garantias?dias=${dias}`));
+    const res = await apiFetch(`/expedientes-repuesto/garantias?dias=${dias}`);
     const data: ApiResponse<Garantia[]> = await res.json();
     if (!data.success) {
       throw new Error(data.error || 'No se pudo cargar la garantía');
@@ -194,11 +229,11 @@ const ReportesExpedienteRepuestoView: React.FC = () => {
     setUmbralAplicado(data.umbralDias || dias);
   };
 
-  const consultar = async (tipo: Tab = tab) => {
+  const consultar = async (tipo: Tab = tab, overrides?: Partial<FiltrosListado>) => {
     try {
       setLoading(true);
       setError('');
-      if (tipo === 'listado') await cargarListado();
+      if (tipo === 'listado') await cargarListado(overrides);
       else if (tipo === 'resumen') await cargarResumen();
       else await cargarGarantias();
     } catch (e) {
@@ -206,6 +241,22 @@ const ReportesExpedienteRepuestoView: React.FC = () => {
     } finally {
       setLoading(false);
     }
+  };
+
+  const limpiarFiltros = () => {
+    const limpios: FiltrosListado = {
+      fechaDesde: primerDiaMes(),
+      fechaHasta: hoyIso(),
+      idMaquina: '',
+      idRepuesto: '',
+      estado: '',
+    };
+    setFechaDesde(limpios.fechaDesde);
+    setFechaHasta(limpios.fechaHasta);
+    setIdMaquina('');
+    setIdRepuesto('');
+    setFiltroEstado('');
+    void consultar('listado', limpios);
   };
 
   useEffect(() => {
@@ -289,7 +340,7 @@ const ReportesExpedienteRepuestoView: React.FC = () => {
       return;
     }
     try {
-      await openAuthenticatedBlob(`/expedientes-repuesto/reporte/pdf?${buildListadoParams()}`);
+      await openAuthenticatedBlob(`/expedientes-repuesto/reporte/pdf?${buildListadoParams(filtrosActuales())}`);
     } catch (err) {
       await showError('PDF', err instanceof Error ? err.message : 'No se pudo generar el PDF');
     }
@@ -306,6 +357,11 @@ const ReportesExpedienteRepuestoView: React.FC = () => {
           <button type="button" className="btn-primary" onClick={() => void consultar()} disabled={loading}>
             Consultar
           </button>
+          {tab === 'listado' && (
+            <button type="button" className="btn-secondary" onClick={limpiarFiltros} disabled={loading}>
+              Limpiar filtros
+            </button>
+          )}
           <button type="button" className="btn-secondary" onClick={exportarExcel} disabled={loading}>
             Excel
           </button>
@@ -386,7 +442,10 @@ const ReportesExpedienteRepuestoView: React.FC = () => {
               <SearchableSelect
                 id="exp-rep-maq"
                 value={idMaquina}
-                onChange={setIdMaquina}
+                onChange={(v) => {
+                  setIdMaquina(v);
+                  void consultar('listado', { idMaquina: v });
+                }}
                 options={maquinaOptions}
                 placeholder="Todas las máquinas"
                 aria-label="Filtrar por máquina"
@@ -397,7 +456,10 @@ const ReportesExpedienteRepuestoView: React.FC = () => {
               <SearchableSelect
                 id="exp-rep-tipo"
                 value={idRepuesto}
-                onChange={setIdRepuesto}
+                onChange={(v) => {
+                  setIdRepuesto(v);
+                  void consultar('listado', { idRepuesto: v });
+                }}
                 options={repuestoOptions}
                 placeholder="Todos los repuestos"
                 aria-label="Filtrar por tipo de repuesto"
@@ -408,8 +470,13 @@ const ReportesExpedienteRepuestoView: React.FC = () => {
               <select
                 id="exp-rep-est"
                 className="form-input"
-                value={estado}
-                onChange={(e) => setEstado(e.target.value)}
+                value={filtroEstado}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setFiltroEstado(v);
+                  // Al cambiar estado, consultá al toque (no hace falta volver a pulsar Consultar).
+                  void consultar('listado', { estado: v });
+                }}
               >
                 <option value="">Todos</option>
                 {Object.entries(ESTADOS).map(([value, label]) => (
@@ -420,7 +487,9 @@ const ReportesExpedienteRepuestoView: React.FC = () => {
           </div>
 
           <p className="reportes-neumatico-note">
-            {loading ? 'Consultando…' : `Mostrando ${listado.length} registro(s).`}
+            {loading
+              ? 'Consultando…'
+              : `Mostrando ${listado.length} registro(s)${filtroEstado ? ` · estado: ${ESTADOS[filtroEstado] || filtroEstado}` : ''}.`}
           </p>
 
           <div className="table-container">
