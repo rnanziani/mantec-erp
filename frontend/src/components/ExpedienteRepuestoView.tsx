@@ -172,6 +172,7 @@ const ExpedienteRepuestoView: React.FC = () => {
   const [instalarAhora, setInstalarAhora] = useState(false);
 
   const origenCongelado = Boolean(editingId && estadoGuardado !== 'MAQUINA_A_BODEGA');
+  const expedienteCerrado = Boolean(editingId && estadoGuardado === 'BODEGA_A_MAQUINA');
 
   const maquinaOptions = useMemo(
     () =>
@@ -351,6 +352,13 @@ const ExpedienteRepuestoView: React.FC = () => {
 
   const handleSubmit = async (ev: React.FormEvent) => {
     ev.preventDefault();
+    if (expedienteCerrado) {
+      await showError(
+        'Expediente cerrado',
+        'Ya está en Bodega → Máquina. No se modifica; un daño nuevo es otro folio.'
+      );
+      return;
+    }
     if (!idMaquina || !idTecnico || !idResponsable || !idRepuesto) {
       await showError('Validación', 'Complete máquina, técnico, responsable y tipo de repuesto');
       return;
@@ -483,7 +491,13 @@ const ExpedienteRepuestoView: React.FC = () => {
           <button type="button" className="btn-secondary" onClick={startStockPrevio}>
             + Stock reparado
           </button>
-          <button type="button" className="btn-success" disabled={!showForm} onClick={() => formRef.current?.requestSubmit()}>
+          <button
+            type="button"
+            className="btn-success"
+            disabled={!showForm || expedienteCerrado}
+            onClick={() => formRef.current?.requestSubmit()}
+            title={expedienteCerrado ? 'Expediente cerrado: solo lectura' : undefined}
+          >
             Guardar
           </button>
           <button type="button" className="btn-secondary" onClick={resetForm}>Salir</button>
@@ -510,6 +524,22 @@ const ExpedienteRepuestoView: React.FC = () => {
               ? 'Es otro juego, no el dañado que acaba de entrar. Queda disponible en bodega hasta que lo instalen. Si ya se montó, marque la casilla de instalación.'
               : 'Un viaje = una fila. Las fechas ya grabadas no se pisan. Un daño nuevo después de instalar es otro expediente.'}
           </p>
+          {expedienteCerrado && (
+            <div
+              role="status"
+              style={{
+                padding: '0.75rem 1rem',
+                marginBottom: '1rem',
+                background: '#FEF3C7',
+                color: '#92400E',
+                borderRadius: 8,
+                fontSize: 14,
+              }}
+            >
+              Viaje cerrado en Bodega → Máquina. Solo lectura: no se puede repetir este estado en el mismo folio.
+              Si el repuesto vuelve a dañarse, cree un expediente nuevo.
+            </div>
+          )}
           <form ref={formRef} onSubmit={handleSubmit}>
             {editingId && (
               <div className="form-group" style={{ maxWidth: 360 }}>
@@ -518,6 +548,7 @@ const ExpedienteRepuestoView: React.FC = () => {
                   id="exp-estado"
                   className="form-input"
                   value={estado}
+                  disabled={expedienteCerrado}
                   onChange={(e) => {
                     const next = e.target.value as Estado;
                     setEstado(next);
@@ -767,8 +798,12 @@ const ExpedienteRepuestoView: React.FC = () => {
             )}
 
             <div className="form-actions">
-              <button type="submit" className="btn-success">{editingId ? 'Actualizar' : 'Crear'}</button>
-              <button type="button" className="btn-secondary" onClick={resetForm}>Cancelar</button>
+              {!expedienteCerrado && (
+                <button type="submit" className="btn-success">{editingId ? 'Actualizar' : 'Crear'}</button>
+              )}
+              <button type="button" className="btn-secondary" onClick={resetForm}>
+                {expedienteCerrado ? 'Cerrar' : 'Cancelar'}
+              </button>
             </div>
           </form>
         </div>
@@ -839,7 +874,19 @@ const ExpedienteRepuestoView: React.FC = () => {
                   <td>{r.valor_reparacion_86 == null ? '—' : formatCLP(r.valor_reparacion_86)}</td>
                   <td>{fechaISO(r.fecha_recepcion_86)}</td>
                   <td className="actions">
-                    <button type="button" className="btn-edit" title="Editar / avanzar" aria-label={`Editar ${r.folio_86}`} onClick={() => startEdit(r.idexpediente_86)}>✏️</button>
+                    <button
+                      type="button"
+                      className="btn-edit"
+                      title={r.estado_86 === 'BODEGA_A_MAQUINA' ? 'Ver (cerrado)' : 'Editar / avanzar'}
+                      aria-label={
+                        r.estado_86 === 'BODEGA_A_MAQUINA'
+                          ? `Ver expediente cerrado ${r.folio_86}`
+                          : `Editar ${r.folio_86}`
+                      }
+                      onClick={() => startEdit(r.idexpediente_86)}
+                    >
+                      {r.estado_86 === 'BODEGA_A_MAQUINA' ? '👁️' : '✏️'}
+                    </button>
                     {(r.estado_86 === 'MAQUINA_A_BODEGA'
                       || (r.origen_alta_86 === 'STOCK_PREVIO' && r.estado_86 === 'PROVEEDOR_A_BODEGA')) && (
                       <button type="button" className="btn-delete" title="Eliminar" aria-label={`Eliminar ${r.folio_86}`} onClick={() => handleDelete(r.idexpediente_86)}>🗑️</button>

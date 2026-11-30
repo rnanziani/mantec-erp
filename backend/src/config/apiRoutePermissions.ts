@@ -108,6 +108,7 @@ export const API_PREFIX_RULES: Array<{
   { prefix: '/api/recepciones-reparado', permission: 'MENU_REPUESTOS_DANADOS_RECEPCION_REPARADO' },
   { prefix: '/api/expedientes-repuesto/resumen', permission: 'MENU_REPUESTOS_DANADOS_EXPEDIENTE_REPORTES' },
   { prefix: '/api/expedientes-repuesto/garantias', permission: 'MENU_REPUESTOS_DANADOS_EXPEDIENTE_REPORTES' },
+  { prefix: '/api/expedientes-repuesto/auditoria-duplicados', permission: 'MENU_REPUESTOS_DANADOS_EXPEDIENTE_REPORTES' },
   { prefix: '/api/expedientes-repuesto/reporte', permission: 'MENU_REPUESTOS_DANADOS_EXPEDIENTE_REPORTES' },
   { prefix: '/api/expedientes-repuesto', permission: 'MENU_REPUESTOS_DANADOS_EXPEDIENTE' },
   { prefix: '/api/reportes-repuestos-danados', permission: 'MENU_REPUESTOS_DANADOS_REPORTES' },

@@ -6,7 +6,41 @@ import { exportToExcel } from '../utils/exportUtils';
 import { showError, showSuccess } from '../utils/swal';
 import { apiFetch, openAuthenticatedBlob } from '../lib/apiClient';
 
-type Tab = 'listado' | 'resumen' | 'garantia';
+type Tab = 'listado' | 'resumen' | 'garantia' | 'duplicados';
+
+interface DupFilaInst {
+  idexpediente_86: number;
+  folio_86: string;
+  origen_alta_86?: string;
+  valor_reparacion_86?: number | null;
+  cantidad_86?: number;
+  observacion_86?: string | null;
+}
+
+interface DupGrupoInst {
+  fecha_instalacion_86?: string;
+  maquina_numinterno?: string;
+  maquina_ppu?: string;
+  repuesto_codigo?: string;
+  repuesto_nombre?: string;
+  n: number;
+  filas: DupFilaInst[];
+}
+
+interface DupGrupoAbierto {
+  maquina_numinterno?: string;
+  maquina_ppu?: string;
+  repuesto_codigo?: string;
+  repuesto_nombre?: string;
+  n: number;
+  filas: Array<{
+    idexpediente_86: number;
+    folio_86: string;
+    estado_86: string;
+    origen_alta_86?: string;
+    fecha_recepcion_86?: string;
+  }>;
+}
 
 interface ApiResponse<T = unknown> {
   success: boolean;
@@ -99,6 +133,8 @@ const ReportesExpedienteRepuestoView: React.FC = () => {
   const [enProveedor, setEnProveedor] = useState<EnProveedor[]>([]);
   const [garantias, setGarantias] = useState<Garantia[]>([]);
   const [listado, setListado] = useState<ExpedienteListado[]>([]);
+  const [dupInst, setDupInst] = useState<DupGrupoInst[]>([]);
+  const [dupAbiertos, setDupAbiertos] = useState<DupGrupoAbierto[]>([]);
   const [umbral, setUmbral] = useState(180);
   const [umbralAplicado, setUmbralAplicado] = useState(180);
 
@@ -229,13 +265,29 @@ const ReportesExpedienteRepuestoView: React.FC = () => {
     setUmbralAplicado(data.umbralDias || dias);
   };
 
+  const cargarDuplicados = async () => {
+    const res = await apiFetch('/expedientes-repuesto/auditoria-duplicados');
+    const data: ApiResponse<{
+      instalacionesMismoDia: DupGrupoInst[];
+      viajesAbiertosParalelos: DupGrupoAbierto[];
+    }> = await res.json();
+    if (!data.success || !data.data) {
+      throw new Error(data.error || 'No se pudo cargar la auditoría de duplicados');
+    }
+    setDupInst(Array.isArray(data.data.instalacionesMismoDia) ? data.data.instalacionesMismoDia : []);
+    setDupAbiertos(
+      Array.isArray(data.data.viajesAbiertosParalelos) ? data.data.viajesAbiertosParalelos : []
+    );
+  };
+
   const consultar = async (tipo: Tab = tab, overrides?: Partial<FiltrosListado>) => {
     try {
       setLoading(true);
       setError('');
       if (tipo === 'listado') await cargarListado(overrides);
       else if (tipo === 'resumen') await cargarResumen();
-      else await cargarGarantias();
+      else if (tipo === 'garantia') await cargarGarantias();
+      else await cargarDuplicados();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Error de conexión');
     } finally {
@@ -311,7 +363,7 @@ const ReportesExpedienteRepuestoView: React.FC = () => {
         'expediente_resumen',
         'Resumen'
       );
-    } else {
+    } else if (tab === 'garantia') {
       exportToExcel(
         garantias.map((r) => ({
           Folio: r.folio_86,
@@ -326,6 +378,39 @@ const ReportesExpedienteRepuestoView: React.FC = () => {
         'expediente_garantia',
         'Garantía'
       );
+    } else {
+      const rowsDup = dupInst.flatMap((g) => {
+        const canon = g.filas[0]?.folio_86;
+        return g.filas.map((f, i) => ({
+          Tipo: 'Instalación mismo día',
+          Fecha: fechaCorta(g.fecha_instalacion_86),
+          Máquina: [g.maquina_numinterno, g.maquina_ppu].filter(Boolean).join(' '),
+          Repuesto: `${g.repuesto_codigo || ''} ${g.repuesto_nombre || ''}`.trim(),
+          Folio: f.folio_86,
+          Rol: i === 0 ? 'Canónico (KEEP)' : `Duplicado → ${canon}`,
+          Cantidad: f.cantidad_86 ?? 1,
+          Valor: f.valor_reparacion_86 ?? '',
+          Origen: f.origen_alta_86 || '',
+        }));
+      });
+      const rowsAbiertos = dupAbiertos.flatMap((g) =>
+        g.filas.map((f) => ({
+          Tipo: 'Viaje abierto paralelo',
+          Fecha: fechaCorta(f.fecha_recepcion_86),
+          Máquina: [g.maquina_numinterno, g.maquina_ppu].filter(Boolean).join(' '),
+          Repuesto: `${g.repuesto_codigo || ''} ${g.repuesto_nombre || ''}`.trim(),
+          Folio: f.folio_86,
+          Rol: ESTADOS[f.estado_86] || f.estado_86,
+          Cantidad: '',
+          Valor: '',
+          Origen: f.origen_alta_86 || '',
+        }))
+      );
+      if (rowsDup.length + rowsAbiertos.length === 0) {
+        void showError('Excel', 'No hay duplicados para exportar. Consultá primero.');
+        return;
+      }
+      exportToExcel([...rowsDup, ...rowsAbiertos], 'expediente_duplicados', 'Duplicados');
     }
     void showSuccess('Exportación', 'El Excel se descargó.');
   };
@@ -375,7 +460,7 @@ const ReportesExpedienteRepuestoView: React.FC = () => {
 
       <p className="reportes-neumatico-note">
         El listado filtra por fecha de recepción, máquina, tipo de repuesto y estado.
-        Resumen y garantía siguen como paneles rápidos.
+        La pestaña «Duplicados históricos» muestra Bodega→Máquina repetidos el mismo día (sin borrar).
       </p>
 
       {error && (
@@ -411,6 +496,15 @@ const ReportesExpedienteRepuestoView: React.FC = () => {
           onClick={() => { setTab('garantia'); void consultar('garantia'); }}
         >
           Candidatos a garantía
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'duplicados'}
+          className={`reportes-neumatico-tab${tab === 'duplicados' ? ' is-active' : ''}`}
+          onClick={() => { setTab('duplicados'); void consultar('duplicados'); }}
+        >
+          Duplicados históricos
         </button>
       </div>
 
@@ -644,6 +738,100 @@ const ReportesExpedienteRepuestoView: React.FC = () => {
                       <td>{r.folio_anterior || '—'}</td>
                       <td>{fechaCorta(r.fecha_instalacion_anterior)}</td>
                       <td>{r.dias_vida ?? '—'}</td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+
+      {tab === 'duplicados' && (
+        <>
+          <p className="reportes-neumatico-note">
+            Criterio: mismo día de instalación + misma máquina + mismo tipo de repuesto.
+            El folio más antiguo del grupo se propone como canónico; los demás son candidatos a marcar
+            (no se borran: se preserva historial y trazabilidad).
+          </p>
+          <h3 style={{ marginTop: 8 }}>Bodega → Máquina repetidos el mismo día ({dupInst.length} grupos)</h3>
+          <div className="table-container" style={{ marginBottom: 20 }}>
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Fecha inst.</th>
+                  <th>Máquina</th>
+                  <th>Repuesto</th>
+                  <th>N</th>
+                  <th>Folios (KEEP primero)</th>
+                  <th>Valores</th>
+                </tr>
+              </thead>
+              <tbody>
+                {loading ? (
+                  <tr><td colSpan={6}>Cargando...</td></tr>
+                ) : dupInst.length === 0 ? (
+                  <tr><td colSpan={6}>No hay instalaciones duplicadas el mismo día.</td></tr>
+                ) : (
+                  dupInst.map((g) => {
+                    const key = `${g.fecha_instalacion_86}-${g.maquina_numinterno}-${g.repuesto_codigo}-${g.n}`;
+                    return (
+                      <tr key={key}>
+                        <td>{fechaCorta(g.fecha_instalacion_86)}</td>
+                        <td>{[g.maquina_numinterno, g.maquina_ppu].filter(Boolean).join(' ')}</td>
+                        <td>{`${g.repuesto_codigo || ''} — ${g.repuesto_nombre || ''}`.trim()}</td>
+                        <td>{g.n}</td>
+                        <td>
+                          {(g.filas || []).map((f, i) => (
+                            <div key={f.idexpediente_86}>
+                              {i === 0 ? 'KEEP ' : 'DUP  '}
+                              {f.folio_86}
+                              {f.observacion_86?.startsWith('[DUPLICADO histórico') ? ' (ya marcado)' : ''}
+                            </div>
+                          ))}
+                        </td>
+                        <td>
+                          {(g.filas || []).map((f) => (
+                            <div key={`v-${f.idexpediente_86}`}>{moneyCl(f.valor_reparacion_86)}</div>
+                          ))}
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          <h3>Viajes abiertos en paralelo ({dupAbiertos.length} grupos)</h3>
+          <div className="table-container">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Máquina</th>
+                  <th>Repuesto</th>
+                  <th>N</th>
+                  <th>Folios abiertos</th>
+                </tr>
+              </thead>
+              <tbody>
+                {loading ? (
+                  <tr><td colSpan={4}>Cargando...</td></tr>
+                ) : dupAbiertos.length === 0 ? (
+                  <tr><td colSpan={4}>No hay viajes abiertos duplicados.</td></tr>
+                ) : (
+                  dupAbiertos.map((g) => (
+                    <tr key={`${g.maquina_numinterno}-${g.repuesto_codigo}-${g.n}`}>
+                      <td>{[g.maquina_numinterno, g.maquina_ppu].filter(Boolean).join(' ')}</td>
+                      <td>{`${g.repuesto_codigo || ''} — ${g.repuesto_nombre || ''}`.trim()}</td>
+                      <td>{g.n}</td>
+                      <td>
+                        {(g.filas || []).map((f) => (
+                          <div key={f.idexpediente_86}>
+                            {f.folio_86} — {ESTADOS[f.estado_86] || f.estado_86} ({fechaCorta(f.fecha_recepcion_86)})
+                          </div>
+                        ))}
+                      </td>
                     </tr>
                   ))
                 )}

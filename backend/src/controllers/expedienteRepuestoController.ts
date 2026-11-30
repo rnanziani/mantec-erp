@@ -129,6 +129,56 @@ async function registrarHistorial(
   );
 }
 
+/** Viajes aún no cerrados (cualquier estado distinto de Bodega → Máquina). */
+async function buscarViajeAbierto(
+  client: { query: typeof pool.query },
+  idMaquina: number,
+  idRepuesto: number,
+  excludeId?: number | null
+): Promise<{ idexpediente_86: number; folio_86: string; estado_86: string } | null> {
+  const params: Array<number> = [idMaquina, idRepuesto];
+  let sql = `
+    SELECT idexpediente_86, folio_86, estado_86
+    FROM ${TABLA}
+    WHERE idmaquina_86 = $1
+      AND idrepuestodanado_86 = $2
+      AND estado_86 <> 'BODEGA_A_MAQUINA'`;
+  if (excludeId != null) {
+    params.push(excludeId);
+    sql += ` AND idexpediente_86 <> $${params.length}`;
+  }
+  sql += ` ORDER BY idexpediente_86 DESC LIMIT 1`;
+  const r = await client.query<{ idexpediente_86: number; folio_86: string; estado_86: string }>(sql, params);
+  return r.rows[0] || null;
+}
+
+/**
+ * Evita dos instalaciones el mismo día: misma máquina de instalación + mismo tipo de repuesto.
+ */
+async function buscarInstalacionMismoDia(
+  client: { query: typeof pool.query },
+  idMaquinaInst: number,
+  idRepuesto: number,
+  fechaInst: string,
+  excludeId?: number | null
+): Promise<{ idexpediente_86: number; folio_86: string } | null> {
+  const params: Array<number | string> = [idMaquinaInst, idRepuesto, fechaInst];
+  let sql = `
+    SELECT idexpediente_86, folio_86
+    FROM ${TABLA}
+    WHERE estado_86 = 'BODEGA_A_MAQUINA'
+      AND idrepuestodanado_86 = $2
+      AND fecha_instalacion_86 = $3::date
+      AND COALESCE(idmaquina_instalacion_86, idmaquina_86) = $1`;
+  if (excludeId != null) {
+    params.push(excludeId);
+    sql += ` AND idexpediente_86 <> $${params.length}`;
+  }
+  sql += ` ORDER BY idexpediente_86 DESC LIMIT 1`;
+  const r = await client.query<{ idexpediente_86: number; folio_86: string }>(sql, params);
+  return r.rows[0] || null;
+}
+
 export const getAllExpedientes = async (_req: Request, res: Response): Promise<void> => {
   try {
     const result = await pool.query<ExpedienteRepuesto>(
@@ -291,6 +341,38 @@ export const createExpediente = async (req: Request, res: Response): Promise<voi
         : 'MAQUINA_A_BODEGA';
 
     await client.query('BEGIN');
+
+    const abierto = await buscarViajeAbierto(client, body.idmaquina_86, body.idrepuestodanado_86);
+    if (abierto) {
+      await client.query('ROLLBACK');
+      res.status(400).json({
+        success: false,
+        error:
+          `Ya hay un viaje abierto de este repuesto en esa máquina (${abierto.folio_86}, ${ESTADO_LABEL[abierto.estado_86] || abierto.estado_86}). ` +
+          'Ciérrelo (hasta Bodega → Máquina) o continúe ese folio; no cree otro paralelo.',
+      });
+      return;
+    }
+
+    if (estadoAlta === 'BODEGA_A_MAQUINA' && fechaInst && idMaqInst) {
+      const dupInst = await buscarInstalacionMismoDia(
+        client,
+        idMaqInst,
+        body.idrepuestodanado_86,
+        fechaInst
+      );
+      if (dupInst) {
+        await client.query('ROLLBACK');
+        res.status(400).json({
+          success: false,
+          error:
+            `Ya existe instalación Bodega → Máquina de este repuesto en esa máquina el ${fechaInst} (${dupInst.folio_86}). ` +
+            'No se registra otra el mismo día.',
+        });
+        return;
+      }
+    }
+
     const ins = await client.query<{ idexpediente_86: number }>(
       `INSERT INTO ${TABLA} (
          estado_86, origen_alta_86, idmaquina_86, idtecnico_86, idresponsable_86, idrepuestodanado_86,
@@ -374,6 +456,16 @@ export const updateExpediente = async (req: Request, res: Response): Promise<voi
     const nuevoEstado = (body.estado_86 || row.estado_86) as EstadoExpedienteRepuesto;
     const nuevoIdx = idxEstado(nuevoEstado);
 
+    // Cerrado = ya instalado; no editar (evita “repetir” Bodega → Máquina en el mismo folio).
+    if (actualIdx >= 3) {
+      await client.query('ROLLBACK');
+      res.status(400).json({
+        success: false,
+        error: 'Este expediente ya está cerrado (Bodega → Máquina). No se puede modificar; para un daño nuevo cree otro folio.',
+      });
+      return;
+    }
+
     if (nuevoIdx < 0) {
       await client.query('ROLLBACK');
       res.status(400).json({ success: false, error: 'Estado inválido' });
@@ -419,14 +511,11 @@ export const updateExpediente = async (req: Request, res: Response): Promise<voi
     const idMaqInst = nuevoIdx >= 3
       ? (idMaqInstGuardado || row.idmaquina_86)
       : idMaqInstGuardado;
-    const cerrado = row.estado_86 === 'BODEGA_A_MAQUINA';
-    const valorReparacion = cerrado
-      ? Number(row.valor_reparacion_86 ?? 0)
-      : body.valor_reparacion_86 !== undefined
-        ? toTotal(toMoney(body.valor_reparacion_86), cantidad)
-        : row.valor_reparacion_86 != null
-          ? Number(row.valor_reparacion_86)
-          : null;
+    const valorReparacion = body.valor_reparacion_86 !== undefined
+      ? toTotal(toMoney(body.valor_reparacion_86), cantidad)
+      : row.valor_reparacion_86 != null
+        ? Number(row.valor_reparacion_86)
+        : null;
 
     if (nuevoIdx >= 1 && !esStockPrev && (!idproveedor || !fechaEntrega)) {
       await client.query('ROLLBACK');
@@ -464,6 +553,30 @@ export const updateExpediente = async (req: Request, res: Response): Promise<voi
         error: 'Bodega → Máquina requiere fecha, técnico y máquina de instalación',
       });
       return;
+    }
+
+    // Al cerrar en instalación: no duplicar Bodega → Máquina el mismo día en la misma máquina/repuesto.
+    if (nuevoIdx >= 3 && actualIdx < 3 && fechaInst && idMaqInst) {
+      const idRepuesto = Number(
+        enOrigen && body.idrepuestodanado_86 ? body.idrepuestodanado_86 : row.idrepuestodanado_86
+      );
+      const dupInst = await buscarInstalacionMismoDia(
+        client,
+        Number(idMaqInst),
+        idRepuesto,
+        fechaInst,
+        Number(id)
+      );
+      if (dupInst) {
+        await client.query('ROLLBACK');
+        res.status(400).json({
+          success: false,
+          error:
+            `Ya existe Bodega → Máquina de este repuesto en esa máquina el ${fechaInst} (${dupInst.folio_86}). ` +
+            'No se registra otra instalación el mismo día.',
+        });
+        return;
+      }
     }
 
     await client.query(
@@ -649,6 +762,109 @@ async function consultarReporteExpedientes(filtros: {
   sql += ` ORDER BY e.fecha_recepcion_86 DESC, e.idexpediente_86 DESC`;
   return pool.query(sql, params);
 }
+
+/**
+ * Auditoría de históricos: instalaciones Bodega→Máquina repetidas el mismo día
+ * (misma máquina de instalación + mismo tipo) y viajes abiertos en paralelo.
+ * Solo lectura; no marca ni borra.
+ */
+export const getAuditoriaDuplicados = async (_req: Request, res: Response): Promise<void> => {
+  try {
+    const dupDia = await pool.query(`
+      WITH inst AS (
+        SELECT
+          e.idexpediente_86,
+          e.folio_86,
+          e.origen_alta_86,
+          e.fecha_instalacion_86,
+          e.valor_reparacion_86,
+          e.cantidad_86,
+          e.observacion_86,
+          e.idrepuestodanado_86,
+          COALESCE(e.idmaquina_instalacion_86, e.idmaquina_86) AS id_maq_inst,
+          rd.codigo_57 AS repuesto_codigo,
+          rd.nombre_57 AS repuesto_nombre,
+          mi.numinterno_11 AS maquina_numinterno,
+          mi.ppu_11 AS maquina_ppu
+        FROM ${TABLA} e
+        INNER JOIN tbl_57_repuesto_danado rd ON rd.idrepuestodanado_57 = e.idrepuestodanado_86
+        LEFT JOIN tbl_11_maquina mi
+          ON mi.idmaquina_11 = COALESCE(e.idmaquina_instalacion_86, e.idmaquina_86)
+        WHERE e.estado_86 = 'BODEGA_A_MAQUINA'
+          AND e.fecha_instalacion_86 IS NOT NULL
+      )
+      SELECT
+        fecha_instalacion_86,
+        id_maq_inst,
+        maquina_numinterno,
+        maquina_ppu,
+        idrepuestodanado_86,
+        repuesto_codigo,
+        repuesto_nombre,
+        COUNT(*)::int AS n,
+        json_agg(
+          json_build_object(
+            'idexpediente_86', idexpediente_86,
+            'folio_86', folio_86,
+            'origen_alta_86', origen_alta_86,
+            'valor_reparacion_86', valor_reparacion_86,
+            'cantidad_86', cantidad_86,
+            'observacion_86', observacion_86
+          )
+          ORDER BY idexpediente_86
+        ) AS filas
+      FROM inst
+      GROUP BY
+        fecha_instalacion_86, id_maq_inst, maquina_numinterno, maquina_ppu,
+        idrepuestodanado_86, repuesto_codigo, repuesto_nombre
+      HAVING COUNT(*) > 1
+      ORDER BY fecha_instalacion_86 DESC, n DESC, repuesto_codigo
+    `);
+
+    const abiertos = await pool.query(`
+      SELECT
+        e.idmaquina_86,
+        ma.numinterno_11 AS maquina_numinterno,
+        ma.ppu_11 AS maquina_ppu,
+        e.idrepuestodanado_86,
+        rd.codigo_57 AS repuesto_codigo,
+        rd.nombre_57 AS repuesto_nombre,
+        COUNT(*)::int AS n,
+        json_agg(
+          json_build_object(
+            'idexpediente_86', e.idexpediente_86,
+            'folio_86', e.folio_86,
+            'estado_86', e.estado_86,
+            'origen_alta_86', e.origen_alta_86,
+            'fecha_recepcion_86', e.fecha_recepcion_86
+          )
+          ORDER BY e.idexpediente_86
+        ) AS filas
+      FROM ${TABLA} e
+      INNER JOIN tbl_11_maquina ma ON ma.idmaquina_11 = e.idmaquina_86
+      INNER JOIN tbl_57_repuesto_danado rd ON rd.idrepuestodanado_57 = e.idrepuestodanado_86
+      WHERE e.estado_86 <> 'BODEGA_A_MAQUINA'
+      GROUP BY
+        e.idmaquina_86, ma.numinterno_11, ma.ppu_11,
+        e.idrepuestodanado_86, rd.codigo_57, rd.nombre_57
+      HAVING COUNT(*) > 1
+      ORDER BY n DESC, rd.codigo_57
+    `);
+
+    res.json({
+      success: true,
+      data: {
+        instalacionesMismoDia: dupDia.rows,
+        viajesAbiertosParalelos: abiertos.rows,
+      },
+      countInstalacionesDup: dupDia.rows.length,
+      countViajesAbiertos: abiertos.rows.length,
+    });
+  } catch (error) {
+    console.error('Error al auditar duplicados de expediente:', error);
+    res.status(500).json({ success: false, error: 'Error al auditar duplicados' });
+  }
+};
 
 /** Listado filtrado para Excel / vista previa */
 export const getReporteDatos = async (req: Request, res: Response): Promise<void> => {

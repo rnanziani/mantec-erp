@@ -4,6 +4,7 @@ import {
   deleteExpediente,
   generarReportePDF,
   getAllExpedientes,
+  getAuditoriaDuplicados,
   getExpedienteById,
   getGarantiasExpediente,
   getReporteDatos,
@@ -16,6 +17,7 @@ const router = Router();
 router.get('/', getAllExpedientes);
 router.get('/resumen', getResumenExpedientes);
 router.get('/garantias', getGarantiasExpediente);
+router.get('/auditoria-duplicados', getAuditoriaDuplicados);
 router.get('/reporte/datos', getReporteDatos);
 router.get('/reporte/pdf', generarReportePDF);
 router.get('/:id', getExpedienteById);
