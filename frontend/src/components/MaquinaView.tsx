@@ -314,6 +314,7 @@ const MaquinaView: React.FC = () => {
           || (m.nombre_empresa && m.nombre_empresa.toUpperCase().includes(upperFiltro))
           || (m.fabricante_11 && m.fabricante_11.toUpperCase().includes(upperFiltro))
           || (m.modelo_11 && m.modelo_11.toUpperCase().includes(upperFiltro))
+          || (m.tipo_11 && m.tipo_11.toUpperCase().includes(upperFiltro))
           || (m.carroceria_11 && m.carroceria_11.toUpperCase().includes(upperFiltro))
           || m.idmaquina_11.toString().includes(filtro)
       );
@@ -682,6 +683,8 @@ const MaquinaView: React.FC = () => {
               <th onClick={() => handleSort('fabricante_11')} className="sortable">Fabricante</th>
               <th onClick={() => handleSort('modelo_11')} className="sortable">Modelo</th>
               <th onClick={() => handleSort('anofabricacion_11')} className="sortable">Año</th>
+              <th onClick={() => handleSort('tipo_11')} className="sortable">Tipo</th>
+              <th onClick={() => handleSort('carroceria_11')} className="sortable">Carrocería</th>
               <th onClick={() => handleSort('nombre_empresa')} className="sortable">Empresa</th>
               <th onClick={() => handleSort('estado_11')} className="sortable">Estado</th>
               <th>Acciones</th>
@@ -689,10 +692,10 @@ const MaquinaView: React.FC = () => {
           </thead>
           <tbody>
             {loading && maquinas.length === 0 ? (
-              <tr><td colSpan={9}>Cargando...</td></tr>
+              <tr><td colSpan={11}>Cargando...</td></tr>
             ) : paginatedMaquinas.length === 0 ? (
               <tr>
-                <td colSpan={9}>
+                <td colSpan={11}>
                   {hayFiltrosActivos
                     ? 'No hay máquinas con los filtros aplicados'
                     : 'No hay máquinas registradas'}
@@ -707,6 +710,8 @@ const MaquinaView: React.FC = () => {
                   <td>{maquina.fabricante_11 || '—'}</td>
                   <td>{maquina.modelo_11 || '—'}</td>
                   <td>{maquina.anofabricacion_11 ?? '—'}</td>
+                  <td>{maquina.tipo_11 || '—'}</td>
+                  <td>{maquina.carroceria_11 || '—'}</td>
                   <td>{maquina.nombre_empresa || '—'}</td>
                   <td>
                     <span className={`badge ${maquina.estado_11 ? 'badge-success' : 'badge-danger'}`}>
