@@ -156,6 +156,13 @@ export interface Maquina {
   estado_11: boolean;
   descripcion_11: string;
   idempresa_11: number;
+  fabricante_11?: string | null;
+  modelo_11?: string | null;
+  nrochasis_11?: string | null;
+  nromotor_11?: string | null;
+  tipo_11?: string | null;
+  carroceria_11?: string | null;
+  anofabricacion_11?: number | null;
   // Campos JOINed
   nombre_empresa?: string;
 }
@@ -169,6 +176,13 @@ export interface CreateMaquinaDTO {
   descripcion_11: string;
   idempresa_11: number;
   estado_11?: boolean;
+  fabricante_11?: string | null;
+  modelo_11?: string | null;
+  nrochasis_11?: string | null;
+  nromotor_11?: string | null;
+  tipo_11?: string | null;
+  carroceria_11?: string | null;
+  anofabricacion_11?: number | null;
 }
 
 /**
@@ -180,6 +194,13 @@ export interface UpdateMaquinaDTO {
   descripcion_11?: string;
   idempresa_11?: number;
   estado_11?: boolean;
+  fabricante_11?: string | null;
+  modelo_11?: string | null;
+  nrochasis_11?: string | null;
+  nromotor_11?: string | null;
+  tipo_11?: string | null;
+  carroceria_11?: string | null;
+  anofabricacion_11?: number | null;
 }
 
 /**

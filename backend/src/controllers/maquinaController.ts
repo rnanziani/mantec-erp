@@ -9,34 +9,85 @@ interface Maquina {
   estado_11: boolean;
   descripcion_11: string;
   idempresa_11: number;
+  fabricante_11?: string | null;
+  modelo_11?: string | null;
+  nrochasis_11?: string | null;
+  nromotor_11?: string | null;
+  tipo_11?: string | null;
+  carroceria_11?: string | null;
+  anofabricacion_11?: number | null;
   nombre_empresa?: string;
+}
+
+const SELECT_MAQUINA = `
+  SELECT
+    m.idmaquina_11,
+    m.numinterno_11,
+    m.ppu_11,
+    m.estado_11,
+    m.descripcion_11,
+    m.idempresa_11,
+    m.fabricante_11,
+    m.modelo_11,
+    m.nrochasis_11,
+    m.nromotor_11,
+    m.tipo_11,
+    m.carroceria_11,
+    m.anofabricacion_11,
+    e.nombreempresa_15 AS nombre_empresa
+  FROM tbl_11_maquina m
+  LEFT JOIN tbl_15_empresas e ON m.idempresa_11 = e.idempresa_15
+`;
+
+const RETURNING_MAQUINA = `
+  idmaquina_11, numinterno_11, ppu_11, estado_11, descripcion_11, idempresa_11,
+  fabricante_11, modelo_11, nrochasis_11, nromotor_11, tipo_11, carroceria_11, anofabricacion_11
+`;
+
+function trimOrNull(v: unknown, maxLen?: number): string | null {
+  if (v === undefined || v === null) return null;
+  let s = String(v).trim();
+  if (!s) return null;
+  if (maxLen && s.length > maxLen) s = s.slice(0, maxLen);
+  return s;
+}
+
+function parseAno(v: unknown): { ok: true; value: number | null } | { ok: false; error: string } {
+  if (v === undefined || v === null || v === '') return { ok: true, value: null };
+  const n = Number(v);
+  if (!Number.isInteger(n)) {
+    return { ok: false, error: 'El año de fabricación debe ser un número entero' };
+  }
+  if (n < 1980 || n > 2100) {
+    return { ok: false, error: 'El año de fabricación debe estar entre 1980 y 2100' };
+  }
+  return { ok: true, value: n };
+}
+
+function normPpu(ppu: string): string {
+  return ppu.trim().toUpperCase().replace(/[-\s]/g, '');
+}
+
+function isUniqueViolation(error: unknown): boolean {
+  return Boolean(
+    error
+    && typeof error === 'object'
+    && 'code' in error
+    && (error as { code?: string }).code === '23505'
+  );
 }
 
 /**
  * Obtener todas las máquinas (activas e inactivas)
  */
-export const getAllMaquinas = async (req: Request, res: Response): Promise<void> => {
+export const getAllMaquinas = async (_req: Request, res: Response): Promise<void> => {
   try {
-    const query = `
-      SELECT 
-        m.idmaquina_11,
-        m.numinterno_11,
-        m.ppu_11,
-        m.estado_11,
-        m.descripcion_11,
-        m.idempresa_11,
-        e.nombreempresa_15 as nombre_empresa
-      FROM tbl_11_maquina m
-      LEFT JOIN tbl_15_empresas e ON m.idempresa_11 = e.idempresa_15
-      ORDER BY m.numinterno_11 ASC
-    `;
-
-    const result = await pool.query<Maquina>(query);
+    const result = await pool.query<Maquina>(`${SELECT_MAQUINA} ORDER BY m.numinterno_11 ASC`);
 
     const response: ApiResponse<Maquina[]> = {
       success: true,
       data: result.rows,
-      count: result.rowCount ?? undefined
+      count: result.rowCount ?? undefined,
     };
 
     res.json(response);
@@ -45,7 +96,7 @@ export const getAllMaquinas = async (req: Request, res: Response): Promise<void>
     const response: ApiResponse<null> = {
       success: false,
       error: 'Error al obtener las máquinas',
-      message: error instanceof Error ? error.message : 'Error desconocido'
+      message: error instanceof Error ? error.message : 'Error desconocido',
     };
     res.status(500).json(response);
   }
@@ -57,45 +108,21 @@ export const getAllMaquinas = async (req: Request, res: Response): Promise<void>
 export const getMaquinaById = async (req: Request, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
-    const query = `
-      SELECT 
-        m.idmaquina_11,
-        m.numinterno_11,
-        m.ppu_11,
-        m.estado_11,
-        m.descripcion_11,
-        m.idempresa_11,
-        e.nombreempresa_15 as nombre_empresa
-      FROM tbl_11_maquina m
-      LEFT JOIN tbl_15_empresas e ON m.idempresa_11 = e.idempresa_15
-      WHERE m.idmaquina_11 = $1
-    `;
-
-    const result = await pool.query<Maquina>(query, [id]);
+    const result = await pool.query<Maquina>(`${SELECT_MAQUINA} WHERE m.idmaquina_11 = $1`, [id]);
 
     if (result.rowCount === 0) {
-      const response: ApiResponse<null> = {
-        success: false,
-        error: 'Máquina no encontrada'
-      };
-      res.status(404).json(response);
+      res.status(404).json({ success: false, error: 'Máquina no encontrada' });
       return;
     }
 
-    const response: ApiResponse<Maquina> = {
-      success: true,
-      data: result.rows[0]
-    };
-
-    res.json(response);
+    res.json({ success: true, data: result.rows[0] });
   } catch (error) {
     console.error('Error al obtener máquina:', error);
-    const response: ApiResponse<null> = {
+    res.status(500).json({
       success: false,
       error: 'Error al obtener la máquina',
-      message: error instanceof Error ? error.message : 'Error desconocido'
-    };
-    res.status(500).json(response);
+      message: error instanceof Error ? error.message : 'Error desconocido',
+    });
   }
 };
 
@@ -104,88 +131,114 @@ export const getMaquinaById = async (req: Request, res: Response): Promise<void>
  */
 export const createMaquina = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { numinterno_11, ppu_11, descripcion_11, idempresa_11, estado_11 } = req.body;
-
-    // Validaciones
-    if (!numinterno_11 || !ppu_11 || !descripcion_11 || !idempresa_11) {
-      const response: ApiResponse<null> = {
-        success: false,
-        error: 'Todos los campos son requeridos: numinterno_11, ppu_11, descripcion_11, idempresa_11'
-      };
-      res.status(400).json(response);
-      return;
-    }
-
-    // Validar que el número interno no exceda 4 caracteres
-    if (numinterno_11.length > 4) {
-      const response: ApiResponse<null> = {
-        success: false,
-        error: 'El número interno no puede exceder 4 caracteres'
-      };
-      res.status(400).json(response);
-      return;
-    }
-
-    // Validar que la empresa existe
-    const empresaCheck = await pool.query(
-      'SELECT idempresa_15 FROM tbl_15_empresas WHERE idempresa_15 = $1',
-      [idempresa_11]
-    );
-
-    if (empresaCheck.rowCount === 0) {
-      const response: ApiResponse<null> = {
-        success: false,
-        error: 'La empresa especificada no existe'
-      };
-      res.status(400).json(response);
-      return;
-    }
-
-    // Verificar si ya existe una máquina con el mismo número interno y empresa
-    const duplicateCheck = await pool.query(
-      'SELECT idmaquina_11 FROM tbl_11_maquina WHERE numinterno_11 = $1 AND idempresa_11 = $2',
-      [numinterno_11, idempresa_11]
-    );
-
-    if ((duplicateCheck.rowCount ?? 0) > 0) {
-      const response: ApiResponse<null> = {
-        success: false,
-        error: 'Ya existe una máquina con el mismo número interno para esta empresa'
-      };
-      res.status(400).json(response);
-      return;
-    }
-
-    // Insertar nueva máquina
-    const insertQuery = `
-      INSERT INTO tbl_11_maquina (numinterno_11, ppu_11, descripcion_11, idempresa_11, estado_11)
-      VALUES ($1, $2, $3, $4, $5)
-      RETURNING idmaquina_11, numinterno_11, ppu_11, estado_11, descripcion_11, idempresa_11
-    `;
-
-    const result = await pool.query<Maquina>(insertQuery, [
+    const {
       numinterno_11,
       ppu_11,
       descripcion_11,
       idempresa_11,
-      estado_11 !== undefined ? estado_11 : true
+      estado_11,
+      fabricante_11,
+      modelo_11,
+      nrochasis_11,
+      nromotor_11,
+      tipo_11,
+      carroceria_11,
+      anofabricacion_11,
+    } = req.body;
+
+    if (!numinterno_11 || !ppu_11 || !descripcion_11 || !idempresa_11) {
+      res.status(400).json({
+        success: false,
+        error: 'Campos requeridos: número interno, PPU, descripción y empresa',
+      });
+      return;
+    }
+
+    const numinterno = String(numinterno_11).trim().toUpperCase();
+    const ppu = String(ppu_11).trim().toUpperCase();
+    const descripcion = String(descripcion_11).trim().toUpperCase();
+
+    if (numinterno.length > 4) {
+      res.status(400).json({ success: false, error: 'El número interno no puede exceder 4 caracteres' });
+      return;
+    }
+
+    const ano = parseAno(anofabricacion_11);
+    if (!ano.ok) {
+      res.status(400).json({ success: false, error: ano.error });
+      return;
+    }
+
+    const empresaCheck = await pool.query(
+      'SELECT idempresa_15 FROM tbl_15_empresas WHERE idempresa_15 = $1',
+      [idempresa_11]
+    );
+    if (empresaCheck.rowCount === 0) {
+      res.status(400).json({ success: false, error: 'La empresa especificada no existe' });
+      return;
+    }
+
+    const dupInterno = await pool.query(
+      'SELECT idmaquina_11 FROM tbl_11_maquina WHERE numinterno_11 = $1',
+      [numinterno]
+    );
+    if ((dupInterno.rowCount ?? 0) > 0) {
+      res.status(400).json({ success: false, error: 'Ya existe una máquina con ese número interno' });
+      return;
+    }
+
+    const dupPpu = await pool.query(
+      `SELECT idmaquina_11 FROM tbl_11_maquina
+       WHERE upper(replace(replace(ppu_11, '-', ''), ' ', '')) = $1`,
+      [normPpu(ppu)]
+    );
+    if ((dupPpu.rowCount ?? 0) > 0) {
+      res.status(400).json({ success: false, error: 'Ya existe una máquina con esa PPU' });
+      return;
+    }
+
+    const insertQuery = `
+      INSERT INTO tbl_11_maquina (
+        numinterno_11, ppu_11, descripcion_11, idempresa_11, estado_11,
+        fabricante_11, modelo_11, nrochasis_11, nromotor_11, tipo_11, carroceria_11, anofabricacion_11
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+      RETURNING ${RETURNING_MAQUINA}
+    `;
+
+    const result = await pool.query<Maquina>(insertQuery, [
+      numinterno,
+      ppu,
+      descripcion,
+      idempresa_11,
+      estado_11 !== undefined ? estado_11 : true,
+      trimOrNull(fabricante_11, 80),
+      trimOrNull(modelo_11, 80),
+      trimOrNull(nrochasis_11, 40),
+      trimOrNull(nromotor_11, 40),
+      trimOrNull(tipo_11, 40),
+      trimOrNull(carroceria_11, 80),
+      ano.value,
     ]);
 
-    const response: ApiResponse<Maquina> = {
+    res.status(201).json({
       success: true,
       data: result.rows[0],
-      message: 'Máquina creada exitosamente'
-    };
-
-    res.status(201).json(response);
+      message: 'Máquina creada exitosamente',
+    });
   } catch (error) {
     console.error('Error al crear máquina:', error);
-    const response: ApiResponse<null> = {
+    if (isUniqueViolation(error)) {
+      res.status(400).json({
+        success: false,
+        error: 'Número interno o PPU duplicado',
+      });
+      return;
+    }
+    res.status(500).json({
       success: false,
       error: 'Error al crear la máquina',
-      message: error instanceof Error ? error.message : 'Error desconocido'
-    };
-    res.status(500).json(response);
+      message: error instanceof Error ? error.message : 'Error desconocido',
+    });
   }
 };
 
@@ -195,135 +248,133 @@ export const createMaquina = async (req: Request, res: Response): Promise<void> 
 export const updateMaquina = async (req: Request, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
-    const { numinterno_11, ppu_11, descripcion_11, idempresa_11, estado_11 } = req.body;
+    const {
+      numinterno_11,
+      ppu_11,
+      descripcion_11,
+      idempresa_11,
+      estado_11,
+      fabricante_11,
+      modelo_11,
+      nrochasis_11,
+      nromotor_11,
+      tipo_11,
+      carroceria_11,
+      anofabricacion_11,
+    } = req.body;
 
-    // Verificar que la máquina existe
     const maquinaCheck = await pool.query(
       'SELECT idmaquina_11 FROM tbl_11_maquina WHERE idmaquina_11 = $1',
       [id]
     );
-
     if (maquinaCheck.rowCount === 0) {
-      const response: ApiResponse<null> = {
-        success: false,
-        error: 'Máquina no encontrada'
-      };
-      res.status(404).json(response);
+      res.status(404).json({ success: false, error: 'Máquina no encontrada' });
       return;
     }
 
-    // Validar número interno si se proporciona
-    if (numinterno_11 && numinterno_11.length > 4) {
-      const response: ApiResponse<null> = {
-        success: false,
-        error: 'El número interno no puede exceder 4 caracteres'
-      };
-      res.status(400).json(response);
+    if (numinterno_11 !== undefined && String(numinterno_11).trim().length > 4) {
+      res.status(400).json({ success: false, error: 'El número interno no puede exceder 4 caracteres' });
       return;
     }
 
-    // Validar empresa si se proporciona
-    if (idempresa_11) {
+    if (idempresa_11 !== undefined) {
       const empresaCheck = await pool.query(
         'SELECT idempresa_15 FROM tbl_15_empresas WHERE idempresa_15 = $1',
         [idempresa_11]
       );
-
       if (empresaCheck.rowCount === 0) {
-        const response: ApiResponse<null> = {
-          success: false,
-          error: 'La empresa especificada no existe'
-        };
-        res.status(400).json(response);
+        res.status(400).json({ success: false, error: 'La empresa especificada no existe' });
         return;
       }
     }
 
-    // Verificar duplicados si se cambia número interno o empresa
-    if (numinterno_11 || idempresa_11) {
-      const currentMaquina = await pool.query(
-        'SELECT numinterno_11, idempresa_11 FROM tbl_11_maquina WHERE idmaquina_11 = $1',
-        [id]
-      );
-
-      const finalNumInterno = numinterno_11 || currentMaquina.rows[0].numinterno_11;
-      const finalIdEmpresa = idempresa_11 || currentMaquina.rows[0].idempresa_11;
-
-      const duplicateCheck = await pool.query(
-        'SELECT idmaquina_11 FROM tbl_11_maquina WHERE numinterno_11 = $1 AND idempresa_11 = $2 AND idmaquina_11 != $3',
-        [finalNumInterno, finalIdEmpresa, id]
-      );
-
-      if ((duplicateCheck.rowCount ?? 0) > 0) {
-        const response: ApiResponse<null> = {
-          success: false,
-          error: 'Ya existe una máquina con el mismo número interno para esta empresa'
-        };
-        res.status(400).json(response);
+    let anoValue: number | null | undefined;
+    if (anofabricacion_11 !== undefined) {
+      const ano = parseAno(anofabricacion_11);
+      if (!ano.ok) {
+        res.status(400).json({ success: false, error: ano.error });
         return;
       }
+      anoValue = ano.value;
     }
-
-    // Construir query de actualización dinámica
-    const updates: string[] = [];
-    const values: any[] = [];
-    let paramCount = 1;
 
     if (numinterno_11 !== undefined) {
-      updates.push(`numinterno_11 = $${paramCount++}`);
-      values.push(numinterno_11);
-    }
-    if (ppu_11 !== undefined) {
-      updates.push(`ppu_11 = $${paramCount++}`);
-      values.push(ppu_11);
-    }
-    if (descripcion_11 !== undefined) {
-      updates.push(`descripcion_11 = $${paramCount++}`);
-      values.push(descripcion_11);
-    }
-    if (idempresa_11 !== undefined) {
-      updates.push(`idempresa_11 = $${paramCount++}`);
-      values.push(idempresa_11);
-    }
-    if (estado_11 !== undefined) {
-      updates.push(`estado_11 = $${paramCount++}`);
-      values.push(estado_11);
+      const num = String(numinterno_11).trim().toUpperCase();
+      const dup = await pool.query(
+        'SELECT idmaquina_11 FROM tbl_11_maquina WHERE numinterno_11 = $1 AND idmaquina_11 <> $2',
+        [num, id]
+      );
+      if ((dup.rowCount ?? 0) > 0) {
+        res.status(400).json({ success: false, error: 'Ya existe una máquina con ese número interno' });
+        return;
+      }
     }
 
+    if (ppu_11 !== undefined) {
+      const dup = await pool.query(
+        `SELECT idmaquina_11 FROM tbl_11_maquina
+         WHERE upper(replace(replace(ppu_11, '-', ''), ' ', '')) = $1
+           AND idmaquina_11 <> $2`,
+        [normPpu(String(ppu_11)), id]
+      );
+      if ((dup.rowCount ?? 0) > 0) {
+        res.status(400).json({ success: false, error: 'Ya existe una máquina con esa PPU' });
+        return;
+      }
+    }
+
+    const updates: string[] = [];
+    const values: unknown[] = [];
+    let paramCount = 1;
+
+    const push = (col: string, val: unknown) => {
+      updates.push(`${col} = $${paramCount++}`);
+      values.push(val);
+    };
+
+    if (numinterno_11 !== undefined) push('numinterno_11', String(numinterno_11).trim().toUpperCase());
+    if (ppu_11 !== undefined) push('ppu_11', String(ppu_11).trim().toUpperCase());
+    if (descripcion_11 !== undefined) push('descripcion_11', String(descripcion_11).trim().toUpperCase());
+    if (idempresa_11 !== undefined) push('idempresa_11', idempresa_11);
+    if (estado_11 !== undefined) push('estado_11', estado_11);
+    if (fabricante_11 !== undefined) push('fabricante_11', trimOrNull(fabricante_11, 80));
+    if (modelo_11 !== undefined) push('modelo_11', trimOrNull(modelo_11, 80));
+    if (nrochasis_11 !== undefined) push('nrochasis_11', trimOrNull(nrochasis_11, 40));
+    if (nromotor_11 !== undefined) push('nromotor_11', trimOrNull(nromotor_11, 40));
+    if (tipo_11 !== undefined) push('tipo_11', trimOrNull(tipo_11, 40));
+    if (carroceria_11 !== undefined) push('carroceria_11', trimOrNull(carroceria_11, 80));
+    if (anoValue !== undefined) push('anofabricacion_11', anoValue);
+
     if (updates.length === 0) {
-      const response: ApiResponse<null> = {
-        success: false,
-        error: 'No se proporcionaron campos para actualizar'
-      };
-      res.status(400).json(response);
+      res.status(400).json({ success: false, error: 'No se proporcionaron campos para actualizar' });
       return;
     }
 
     values.push(id);
-    const updateQuery = `
-      UPDATE tbl_11_maquina
-      SET ${updates.join(', ')}
-      WHERE idmaquina_11 = $${paramCount}
-      RETURNING idmaquina_11, numinterno_11, ppu_11, estado_11, descripcion_11, idempresa_11
-    `;
+    const result = await pool.query<Maquina>(
+      `UPDATE tbl_11_maquina
+       SET ${updates.join(', ')}
+       WHERE idmaquina_11 = $${paramCount}
+       RETURNING ${RETURNING_MAQUINA}`,
+      values
+    );
 
-    const result = await pool.query<Maquina>(updateQuery, values);
-
-    const response: ApiResponse<Maquina> = {
+    res.json({
       success: true,
       data: result.rows[0],
-      message: 'Máquina actualizada exitosamente'
-    };
-
-    res.json(response);
+      message: 'Máquina actualizada exitosamente',
+    });
   } catch (error) {
     console.error('Error al actualizar máquina:', error);
-    const response: ApiResponse<null> = {
+    if (isUniqueViolation(error)) {
+      res.status(400).json({ success: false, error: 'Número interno o PPU duplicado' });
+      return;
+    }
+    res.status(500).json({
       success: false,
       error: 'Error al actualizar la máquina',
-      message: error instanceof Error ? error.message : 'Error desconocido'
-    };
-    res.status(500).json(response);
+      message: error instanceof Error ? error.message : 'Error desconocido',
+    });
   }
 };
 
@@ -334,45 +385,34 @@ export const deleteMaquina = async (req: Request, res: Response): Promise<void> 
   try {
     const { id } = req.params;
 
-    // Verificar que la máquina existe
     const maquinaCheck = await pool.query(
-      'SELECT idmaquina_11, estado_11 FROM tbl_11_maquina WHERE idmaquina_11 = $1',
+      'SELECT idmaquina_11 FROM tbl_11_maquina WHERE idmaquina_11 = $1',
       [id]
     );
-
     if (maquinaCheck.rowCount === 0) {
-      const response: ApiResponse<null> = {
-        success: false,
-        error: 'Máquina no encontrada'
-      };
-      res.status(404).json(response);
+      res.status(404).json({ success: false, error: 'Máquina no encontrada' });
       return;
     }
 
-    // Soft delete: cambiar estado a false
-    const updateQuery = `
-      UPDATE tbl_11_maquina
-      SET estado_11 = false
-      WHERE idmaquina_11 = $1
-      RETURNING idmaquina_11, numinterno_11, ppu_11, estado_11, descripcion_11, idempresa_11
-    `;
+    const result = await pool.query<Maquina>(
+      `UPDATE tbl_11_maquina
+       SET estado_11 = false
+       WHERE idmaquina_11 = $1
+       RETURNING ${RETURNING_MAQUINA}`,
+      [id]
+    );
 
-    const result = await pool.query<Maquina>(updateQuery, [id]);
-
-    const response: ApiResponse<Maquina> = {
+    res.json({
       success: true,
       data: result.rows[0],
-      message: 'Máquina eliminada exitosamente'
-    };
-
-    res.json(response);
+      message: 'Máquina eliminada exitosamente',
+    });
   } catch (error) {
     console.error('Error al eliminar máquina:', error);
-    const response: ApiResponse<null> = {
+    res.status(500).json({
       success: false,
       error: 'Error al eliminar la máquina',
-      message: error instanceof Error ? error.message : 'Error desconocido'
-    };
-    res.status(500).json(response);
+      message: error instanceof Error ? error.message : 'Error desconocido',
+    });
   }
 };

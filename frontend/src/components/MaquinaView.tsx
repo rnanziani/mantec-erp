@@ -12,6 +12,13 @@ interface Maquina {
   estado_11: boolean;
   descripcion_11: string;
   idempresa_11: number;
+  fabricante_11?: string | null;
+  modelo_11?: string | null;
+  nrochasis_11?: string | null;
+  nromotor_11?: string | null;
+  tipo_11?: string | null;
+  carroceria_11?: string | null;
+  anofabricacion_11?: number | null;
   nombre_empresa?: string;
 }
 
@@ -31,12 +38,16 @@ const MaquinaView: React.FC = () => {
   const [descripcion, setDescripcion] = useState('');
   const [idempresa, setIdempresa] = useState<number | ''>('');
   const [estado, setEstado] = useState(true);
+  const [fabricante, setFabricante] = useState('');
+  const [modelo, setModelo] = useState('');
+  const [nrochasis, setNrochasis] = useState('');
+  const [nromotor, setNromotor] = useState('');
+  const [tipo, setTipo] = useState('');
+  const [carroceria, setCarroceria] = useState('');
+  const [anofabricacion, setAnofabricacion] = useState('');
 
-  // Estados para búsqueda y ordenamiento
   const [filtro, setFiltro] = useState('');
   const [sortConfig, setSortConfig] = useState<{ key: keyof Maquina; direction: 'asc' | 'desc' } | null>(null);
-  
-  // Estados para paginación
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [itemsPerPage] = useState<number>(10);
 
@@ -80,15 +91,24 @@ const MaquinaView: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    
+
     if (!numinterno || !ppu || !descripcion || !idempresa) {
-      await showError('Validación', 'Todos los campos son requeridos');
+      await showError('Validación', 'Número interno, PPU, descripción y empresa son requeridos');
       return;
     }
 
     if (numinterno.length > 4) {
       await showError('Validación', 'El número interno no puede exceder 4 caracteres');
       return;
+    }
+
+    let ano: number | null = null;
+    if (anofabricacion.trim()) {
+      ano = Number(anofabricacion);
+      if (!Number.isInteger(ano) || ano < 1980 || ano > 2100) {
+        await showError('Validación', 'El año de fabricación debe estar entre 1980 y 2100');
+        return;
+      }
     }
 
     setLoading(true);
@@ -105,8 +125,15 @@ const MaquinaView: React.FC = () => {
           ppu_11: ppu,
           descripcion_11: descripcion,
           idempresa_11: idempresa,
-          estado_11: estado
-        })
+          estado_11: estado,
+          fabricante_11: fabricante.trim() || null,
+          modelo_11: modelo.trim() || null,
+          nrochasis_11: nrochasis.trim() || null,
+          nromotor_11: nromotor.trim() || null,
+          tipo_11: tipo.trim() || null,
+          carroceria_11: carroceria.trim() || null,
+          anofabricacion_11: ano,
+        }),
       });
 
       const data = await response.json();
@@ -131,9 +158,7 @@ const MaquinaView: React.FC = () => {
     if (!confirmed) return;
 
     try {
-      const response = await fetch(`${API_URL}/${id}`, {
-        method: 'DELETE'
-      });
+      const response = await fetch(`${API_URL}/${id}`, { method: 'DELETE' });
       const data = await response.json();
       if (data.success) {
         await showSuccess('¡Eliminado!', data.message || 'Máquina eliminada exitosamente');
@@ -154,6 +179,15 @@ const MaquinaView: React.FC = () => {
     setDescripcion(maquina.descripcion_11);
     setIdempresa(maquina.idempresa_11);
     setEstado(maquina.estado_11);
+    setFabricante(maquina.fabricante_11 || '');
+    setModelo(maquina.modelo_11 || '');
+    setNrochasis(maquina.nrochasis_11 || '');
+    setNromotor(maquina.nromotor_11 || '');
+    setTipo(maquina.tipo_11 || '');
+    setCarroceria(maquina.carroceria_11 || '');
+    setAnofabricacion(
+      maquina.anofabricacion_11 != null ? String(maquina.anofabricacion_11) : ''
+    );
     setShowForm(true);
   };
 
@@ -163,11 +197,17 @@ const MaquinaView: React.FC = () => {
     setDescripcion('');
     setIdempresa('');
     setEstado(true);
+    setFabricante('');
+    setModelo('');
+    setNrochasis('');
+    setNromotor('');
+    setTipo('');
+    setCarroceria('');
+    setAnofabricacion('');
     setEditingId(null);
     setShowForm(false);
   };
 
-  // Lógica de Ordenamiento
   const handleSort = (key: keyof Maquina) => {
     let direction: 'asc' | 'desc' = 'asc';
     if (sortConfig && sortConfig.key === key && sortConfig.direction === 'asc') {
@@ -176,42 +216,32 @@ const MaquinaView: React.FC = () => {
     setSortConfig({ key, direction });
   };
 
-  const getSortIndicator = (key: keyof Maquina) => {
-    if (!sortConfig || sortConfig.key !== key) return '↕️';
-    return sortConfig.direction === 'asc' ? '↑' : '↓';
-  };
-
-  // Lógica de Filtrado y Ordenamiento Combinada
   const processedMaquinas = React.useMemo(() => {
     let data = [...maquinas];
 
-    // 1. Filtrar
     if (filtro) {
       const upperFiltro = filtro.toUpperCase();
-      data = data.filter(m =>
-        m.numinterno_11.toUpperCase().includes(upperFiltro) ||
-        m.ppu_11.toUpperCase().includes(upperFiltro) ||
-        m.descripcion_11.toUpperCase().includes(upperFiltro) ||
-        (m.nombre_empresa && m.nombre_empresa.toUpperCase().includes(upperFiltro)) ||
-        m.idmaquina_11.toString().includes(filtro)
+      data = data.filter(
+        (m) =>
+          m.numinterno_11.toUpperCase().includes(upperFiltro)
+          || m.ppu_11.toUpperCase().includes(upperFiltro)
+          || m.descripcion_11.toUpperCase().includes(upperFiltro)
+          || (m.nombre_empresa && m.nombre_empresa.toUpperCase().includes(upperFiltro))
+          || (m.fabricante_11 && m.fabricante_11.toUpperCase().includes(upperFiltro))
+          || (m.modelo_11 && m.modelo_11.toUpperCase().includes(upperFiltro))
+          || (m.carroceria_11 && m.carroceria_11.toUpperCase().includes(upperFiltro))
+          || m.idmaquina_11.toString().includes(filtro)
       );
     }
 
-    // 2. Ordenar
     if (sortConfig) {
       data.sort((a, b) => {
         const aValue = a[sortConfig.key];
         const bValue = b[sortConfig.key];
-        
         if (aValue === null || aValue === undefined) return 1;
         if (bValue === null || bValue === undefined) return -1;
-        
-        if (aValue < bValue) {
-          return sortConfig.direction === 'asc' ? -1 : 1;
-        }
-        if (aValue > bValue) {
-          return sortConfig.direction === 'asc' ? 1 : -1;
-        }
+        if (aValue < bValue) return sortConfig.direction === 'asc' ? -1 : 1;
+        if (aValue > bValue) return sortConfig.direction === 'asc' ? 1 : -1;
         return 0;
       });
     }
@@ -219,7 +249,6 @@ const MaquinaView: React.FC = () => {
     return data;
   }, [maquinas, filtro, sortConfig]);
 
-  // Paginación: calcular items a mostrar
   const paginatedMaquinas = React.useMemo(() => {
     const startIndex = (currentPage - 1) * itemsPerPage;
     return processedMaquinas.slice(startIndex, startIndex + itemsPerPage);
@@ -227,7 +256,6 @@ const MaquinaView: React.FC = () => {
 
   const totalPages = Math.ceil(processedMaquinas.length / itemsPerPage);
 
-  // Resetear a página 1 cuando cambia el filtro
   useEffect(() => {
     setCurrentPage(1);
   }, [filtro]);
@@ -235,12 +263,9 @@ const MaquinaView: React.FC = () => {
   return (
     <div className="bodega-view">
       <div className="view-header">
-        <h2>🔧 Gestión de Máquinas</h2>
-        <button
-          className="btn-primary"
-          onClick={() => setShowForm(!showForm)}
-        >
-          {showForm ? '✕ Cancelar' : '+ Nueva Máquina'}
+        <h2>Gestión de Máquinas</h2>
+        <button type="button" className="btn-primary" onClick={() => setShowForm(!showForm)}>
+          {showForm ? 'Cancelar' : '+ Nueva Máquina'}
         </button>
       </div>
 
@@ -248,62 +273,50 @@ const MaquinaView: React.FC = () => {
         <div className="form-container">
           <h3>{editingId ? 'Editar Máquina' : 'Nueva Máquina'}</h3>
           <form onSubmit={handleSubmit}>
-            <div className="form-row">
+            <div className="form-row form-row-3">
               <div className="form-group">
-                <label>Número Interno * (máx. 4 caracteres)</label>
+                <label htmlFor="maq-interno">Número interno * (máx. 4)</label>
                 <input
+                  id="maq-interno"
+                  className="form-input"
                   type="text"
                   value={numinterno}
                   onChange={(e) =>
                     changeKeepingCaret(e, setNuminterno, (raw) => raw.toUpperCase().slice(0, 4))
                   }
-                  onKeyPress={(e) => {
-                    const char = String.fromCharCode(e.which);
-                    if (!/[A-Z0-9]/.test(char)) {
-                      e.preventDefault();
-                    }
-                  }}
                   required
-                  placeholder="Ej: 001, A01"
+                  placeholder="Ej: 357"
                   maxLength={4}
-                  style={{ textTransform: 'uppercase' }}
+                  aria-label="Número interno"
                 />
               </div>
               <div className="form-group">
-                <label>PPU (Patente) *</label>
+                <label htmlFor="maq-ppu">PPU (patente) *</label>
                 <input
+                  id="maq-ppu"
+                  className="form-input"
                   type="text"
                   value={ppu}
-                  onChange={(e) => changeKeepingCaret(e, setPpu)}
+                  onChange={(e) =>
+                    changeKeepingCaret(e, setPpu, (raw) => raw.toUpperCase())
+                  }
                   required
-                  placeholder="Ej: ABCD12"
-                  style={{ textTransform: 'uppercase' }}
-                />
-              </div>
-            </div>
-            <div className="form-row">
-              <div className="form-group">
-                <label>Descripción *</label>
-                <input
-                  type="text"
-                  value={descripcion}
-                  onChange={(e) => changeKeepingCaret(e, setDescripcion)}
-                  required
-                  placeholder="Ej: MÁQUINA DE LAVADO INDUSTRIAL"
-                  maxLength={120}
-                  style={{ textTransform: 'uppercase' }}
+                  placeholder="Ej: TPYG87"
+                  aria-label="Patente"
                 />
               </div>
               <div className="form-group">
-                <label>Empresa *</label>
+                <label htmlFor="maq-empresa">Empresa *</label>
                 <select
+                  id="maq-empresa"
+                  className="form-input"
                   value={idempresa}
-                  onChange={(e) => setIdempresa(e.target.value ? parseInt(e.target.value) : '')}
+                  onChange={(e) => setIdempresa(e.target.value ? parseInt(e.target.value, 10) : '')}
                   required
-                  style={{ width: '100%', padding: '8px 12px', borderRadius: '4px', border: '1px solid #ced4da' }}
+                  aria-label="Empresa"
                 >
                   <option value="">Seleccione una empresa</option>
-                  {empresas.map(empresa => (
+                  {empresas.map((empresa) => (
                     <option key={empresa.idempresa_15} value={empresa.idempresa_15}>
                       {empresa.nombreempresa_15}
                     </option>
@@ -311,17 +324,137 @@ const MaquinaView: React.FC = () => {
                 </select>
               </div>
             </div>
-            <div className="form-group" style={{ marginBottom: '15px' }}>
-              <label>
+
+            <div className="form-row form-row-1">
+              <div className="form-group">
+                <label htmlFor="maq-desc">Descripción *</label>
                 <input
-                  type="checkbox"
-                  checked={estado}
-                  onChange={(e) => setEstado(e.target.checked)}
-                  style={{ marginRight: '8px' }}
+                  id="maq-desc"
+                  className="form-input"
+                  type="text"
+                  value={descripcion}
+                  onChange={(e) =>
+                    changeKeepingCaret(e, setDescripcion, (raw) => raw.toUpperCase())
+                  }
+                  required
+                  placeholder="Ej: BUS INTERURBANO"
+                  maxLength={120}
+                  aria-label="Descripción"
                 />
-                Estado Activo
-              </label>
+              </div>
             </div>
+
+            <h4 className="form-section-title">Ficha técnica</h4>
+            <div className="form-row form-row-3">
+              <div className="form-group">
+                <label htmlFor="maq-fab">Fabricante</label>
+                <input
+                  id="maq-fab"
+                  className="form-input"
+                  type="text"
+                  value={fabricante}
+                  onChange={(e) => changeKeepingCaret(e, setFabricante)}
+                  placeholder="Volvo, Scania…"
+                  maxLength={80}
+                  aria-label="Fabricante"
+                />
+              </div>
+              <div className="form-group">
+                <label htmlFor="maq-modelo">Modelo</label>
+                <input
+                  id="maq-modelo"
+                  className="form-input"
+                  type="text"
+                  value={modelo}
+                  onChange={(e) => changeKeepingCaret(e, setModelo)}
+                  placeholder="B450 R, K400…"
+                  maxLength={80}
+                  aria-label="Modelo"
+                />
+              </div>
+              <div className="form-group">
+                <label htmlFor="maq-ano">Año fabricación</label>
+                <input
+                  id="maq-ano"
+                  className="form-input"
+                  type="number"
+                  min={1980}
+                  max={2100}
+                  value={anofabricacion}
+                  onChange={(e) => setAnofabricacion(e.target.value)}
+                  placeholder="2018"
+                  aria-label="Año de fabricación"
+                />
+              </div>
+            </div>
+
+            <div className="form-row form-row-3">
+              <div className="form-group">
+                <label htmlFor="maq-chasis">Nº chasis</label>
+                <input
+                  id="maq-chasis"
+                  className="form-input"
+                  type="text"
+                  value={nrochasis}
+                  onChange={(e) => changeKeepingCaret(e, setNrochasis)}
+                  maxLength={40}
+                  aria-label="Número de chasis"
+                />
+              </div>
+              <div className="form-group">
+                <label htmlFor="maq-motor">Nº motor</label>
+                <input
+                  id="maq-motor"
+                  className="form-input"
+                  type="text"
+                  value={nromotor}
+                  onChange={(e) => changeKeepingCaret(e, setNromotor)}
+                  maxLength={40}
+                  aria-label="Número de motor"
+                />
+              </div>
+              <div className="form-group">
+                <label htmlFor="maq-tipo">Tipo (interior)</label>
+                <input
+                  id="maq-tipo"
+                  className="form-input"
+                  type="text"
+                  value={tipo}
+                  onChange={(e) => changeKeepingCaret(e, setTipo)}
+                  placeholder="Cama, Semi cama…"
+                  maxLength={40}
+                  aria-label="Tipo de interior"
+                />
+              </div>
+            </div>
+
+            <div className="form-row form-row-3">
+              <div className="form-group">
+                <label htmlFor="maq-carro">Carrocería</label>
+                <input
+                  id="maq-carro"
+                  className="form-input"
+                  type="text"
+                  value={carroceria}
+                  onChange={(e) => changeKeepingCaret(e, setCarroceria)}
+                  placeholder="Busscar, Marcopolo…"
+                  maxLength={80}
+                  aria-label="Carrocería"
+                />
+              </div>
+              <div className="form-group" style={{ display: 'flex', alignItems: 'end' }}>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+                  <input
+                    type="checkbox"
+                    checked={estado}
+                    onChange={(e) => setEstado(e.target.checked)}
+                    aria-label="Estado activo"
+                  />
+                  Estado activo
+                </label>
+              </div>
+            </div>
+
             <div className="form-actions">
               <button type="submit" className="btn-primary" disabled={loading}>
                 {loading ? 'Guardando...' : 'Guardar'}
@@ -334,21 +467,16 @@ const MaquinaView: React.FC = () => {
         </div>
       )}
 
-      {/* Buscador */}
-      <div className="form-container" style={{ marginBottom: '20px' }}>
+      <div className="form-container" style={{ marginBottom: 16 }}>
+        <label htmlFor="maq-filtro" className="sr-only">Buscar máquinas</label>
         <input
-          type="text"
-          placeholder="🔍 Buscar por número interno, PPU, descripción o empresa..."
+          id="maq-filtro"
+          className="form-input"
+          type="search"
+          placeholder="Buscar por interno, PPU, descripción, fabricante, modelo o empresa…"
           value={filtro}
           onChange={(e) => changeKeepingCaret(e, setFiltro)}
-          style={{ 
-            width: '100%', 
-            padding: '10px', 
-            fontSize: '14px', 
-            borderRadius: '4px', 
-            border: '1px solid #ced4da',
-            textTransform: 'uppercase'
-          }}
+          aria-label="Buscar máquinas"
         />
       </div>
 
@@ -356,58 +484,32 @@ const MaquinaView: React.FC = () => {
         <table className="data-table">
           <thead>
             <tr>
-              <th 
-                onClick={() => handleSort('idmaquina_11')} 
-                className={`sortable ${sortConfig && sortConfig.key === 'idmaquina_11' ? (sortConfig.direction === 'asc' ? 'sort-asc' : 'sort-desc') : ''}`}
-              >
-                ID
-              </th>
-              <th 
-                onClick={() => handleSort('numinterno_11')} 
-                className={`sortable ${sortConfig && sortConfig.key === 'numinterno_11' ? (sortConfig.direction === 'asc' ? 'sort-asc' : 'sort-desc') : ''}`}
-              >
-                Número Interno
-              </th>
-              <th 
-                onClick={() => handleSort('ppu_11')} 
-                className={`sortable ${sortConfig && sortConfig.key === 'ppu_11' ? (sortConfig.direction === 'asc' ? 'sort-asc' : 'sort-desc') : ''}`}
-              >
-                PPU
-              </th>
-              <th 
-                onClick={() => handleSort('descripcion_11')} 
-                className={`sortable ${sortConfig && sortConfig.key === 'descripcion_11' ? (sortConfig.direction === 'asc' ? 'sort-asc' : 'sort-desc') : ''}`}
-              >
-                Descripción
-              </th>
-              <th 
-                onClick={() => handleSort('nombre_empresa')} 
-                className={`sortable ${sortConfig && sortConfig.key === 'nombre_empresa' ? (sortConfig.direction === 'asc' ? 'sort-asc' : 'sort-desc') : ''}`}
-              >
-                Empresa
-              </th>
-              <th 
-                onClick={() => handleSort('estado_11')} 
-                className={`sortable ${sortConfig && sortConfig.key === 'estado_11' ? (sortConfig.direction === 'asc' ? 'sort-asc' : 'sort-desc') : ''}`}
-              >
-                Estado
-              </th>
+              <th onClick={() => handleSort('numinterno_11')} className="sortable">Interno</th>
+              <th onClick={() => handleSort('ppu_11')} className="sortable">PPU</th>
+              <th onClick={() => handleSort('descripcion_11')} className="sortable">Descripción</th>
+              <th onClick={() => handleSort('fabricante_11')} className="sortable">Fabricante</th>
+              <th onClick={() => handleSort('modelo_11')} className="sortable">Modelo</th>
+              <th onClick={() => handleSort('anofabricacion_11')} className="sortable">Año</th>
+              <th onClick={() => handleSort('nombre_empresa')} className="sortable">Empresa</th>
+              <th onClick={() => handleSort('estado_11')} className="sortable">Estado</th>
               <th>Acciones</th>
             </tr>
           </thead>
           <tbody>
             {loading && maquinas.length === 0 ? (
-              <tr><td colSpan={7}>Cargando...</td></tr>
+              <tr><td colSpan={9}>Cargando...</td></tr>
             ) : paginatedMaquinas.length === 0 ? (
-              <tr><td colSpan={7}>No hay máquinas registradas</td></tr>
+              <tr><td colSpan={9}>No hay máquinas registradas</td></tr>
             ) : (
               paginatedMaquinas.map((maquina) => (
                 <tr key={maquina.idmaquina_11}>
-                  <td>{maquina.idmaquina_11}</td>
                   <td><strong>{maquina.numinterno_11}</strong></td>
                   <td><strong>{maquina.ppu_11}</strong></td>
                   <td>{maquina.descripcion_11}</td>
-                  <td>{maquina.nombre_empresa || <span style={{ color: '#999', fontStyle: 'italic' }}>Sin empresa</span>}</td>
+                  <td>{maquina.fabricante_11 || '—'}</td>
+                  <td>{maquina.modelo_11 || '—'}</td>
+                  <td>{maquina.anofabricacion_11 ?? '—'}</td>
+                  <td>{maquina.nombre_empresa || '—'}</td>
                   <td>
                     <span className={`badge ${maquina.estado_11 ? 'badge-success' : 'badge-danger'}`}>
                       {maquina.estado_11 ? 'Activa' : 'Inactiva'}
@@ -415,16 +517,20 @@ const MaquinaView: React.FC = () => {
                   </td>
                   <td className="actions">
                     <button
+                      type="button"
                       className="btn-edit"
                       onClick={() => handleEdit(maquina)}
                       title="Editar"
+                      aria-label={`Editar máquina ${maquina.numinterno_11}`}
                     >
                       ✏️
                     </button>
                     <button
+                      type="button"
                       className="btn-delete"
                       onClick={() => handleDelete(maquina.idmaquina_11)}
                       title="Eliminar"
+                      aria-label={`Eliminar máquina ${maquina.numinterno_11}`}
                     >
                       🗑️
                     </button>
@@ -436,7 +542,6 @@ const MaquinaView: React.FC = () => {
         </table>
       </div>
 
-      {/* Paginación */}
       {processedMaquinas.length > 0 && (
         <Pagination
           currentPage={currentPage}
@@ -451,18 +556,3 @@ const MaquinaView: React.FC = () => {
 };
 
 export default MaquinaView;
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-

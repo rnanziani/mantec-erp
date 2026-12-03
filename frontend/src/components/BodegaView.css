@@ -476,47 +476,71 @@
     color: #721c24;
 }
 
-/* Form rows para layout de 2 columnas */
+/* Form rows: mobile-first, minmax evita overflow con inputs/selects */
 .form-row {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 15px;
     margin-bottom: 15px;
 }
 
-.form-row-3 {
-    grid-template-columns: 1fr 1fr 1fr;
+.form-row > .form-group {
+    min-width: 0;
 }
 
-.form-row-4 {
-    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
+.form-row-1 {
+    grid-template-columns: minmax(0, 1fr);
 }
 
-.form-row-5 {
-    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.3fr) minmax(0, 0.9fr) minmax(0, 0.7fr) minmax(0, 1.2fr);
-}
-
-/* Responsive: en pantallas pequeñas, una columna */
-@media (max-width: 768px) {
+@media (min-width: 769px) {
     .form-row {
-        grid-template-columns: 1fr;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
-    .form-row-3,
-    .form-row-4,
+    .form-row-3 {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .form-row-4 {
+        grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
+    }
+
     .form-row-5 {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.3fr) minmax(0, 0.9fr) minmax(0, 0.7fr) minmax(0, 1.2fr);
     }
 }
 
 @media (min-width: 769px) and (max-width: 1099px) {
+    .form-row-3 {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
     .form-row-4 {
-        grid-template-columns: 1fr 1fr;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
     .form-row-5 {
-        grid-template-columns: 1fr 1fr 1fr;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
     }
+}
+
+.form-section-title {
+    margin: 0.75rem 0 0.5rem;
+    font-size: 15px;
+    font-weight: 600;
+}
+
+/* Accesibilidad: label visible solo para lectores de pantalla */
+.sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
 }
 
 .actions {
