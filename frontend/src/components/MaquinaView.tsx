@@ -27,6 +27,15 @@ interface Empresa {
   nombreempresa_15: string;
 }
 
+function uniqueSorted(values: (string | null | undefined)[]): string[] {
+  const set = new Set<string>();
+  for (const v of values) {
+    const s = (v || '').trim();
+    if (s) set.add(s);
+  }
+  return Array.from(set).sort((a, b) => a.localeCompare(b, 'es', { sensitivity: 'base' }));
+}
+
 const MaquinaView: React.FC = () => {
   const [maquinas, setMaquinas] = useState<Maquina[]>([]);
   const [empresas, setEmpresas] = useState<Empresa[]>([]);
@@ -47,6 +56,11 @@ const MaquinaView: React.FC = () => {
   const [anofabricacion, setAnofabricacion] = useState('');
 
   const [filtro, setFiltro] = useState('');
+  const [filtroFabricante, setFiltroFabricante] = useState('');
+  const [filtroModelo, setFiltroModelo] = useState('');
+  const [filtroAno, setFiltroAno] = useState('');
+  const [filtroEmpresa, setFiltroEmpresa] = useState('');
+  const [filtroEstado, setFiltroEstado] = useState(''); // '' | 'activo' | 'inactivo'
   const [sortConfig, setSortConfig] = useState<{ key: keyof Maquina; direction: 'asc' | 'desc' } | null>(null);
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [itemsPerPage] = useState<number>(10);
@@ -216,8 +230,79 @@ const MaquinaView: React.FC = () => {
     setSortConfig({ key, direction });
   };
 
+  const opcionesFabricante = React.useMemo(
+    () => uniqueSorted(maquinas.map((m) => m.fabricante_11)),
+    [maquinas]
+  );
+
+  const opcionesModelo = React.useMemo(() => {
+    const base = filtroFabricante
+      ? maquinas.filter((m) => (m.fabricante_11 || '').trim() === filtroFabricante)
+      : maquinas;
+    return uniqueSorted(base.map((m) => m.modelo_11));
+  }, [maquinas, filtroFabricante]);
+
+  const opcionesAno = React.useMemo(() => {
+    const set = new Set<number>();
+    for (const m of maquinas) {
+      if (m.anofabricacion_11 != null) set.add(m.anofabricacion_11);
+    }
+    return Array.from(set).sort((a, b) => b - a);
+  }, [maquinas]);
+
+  const hayFiltrosActivos = Boolean(
+    filtro
+    || filtroFabricante
+    || filtroModelo
+    || filtroAno
+    || filtroEmpresa
+    || filtroEstado
+  );
+
+  const limpiarFiltros = () => {
+    setFiltro('');
+    setFiltroFabricante('');
+    setFiltroModelo('');
+    setFiltroAno('');
+    setFiltroEmpresa('');
+    setFiltroEstado('');
+  };
+
+  const onChangeFabricanteFiltro = (value: string) => {
+    setFiltroFabricante(value);
+    // Si el modelo ya no pertenece al fabricante, se limpia (cascada).
+    if (filtroModelo) {
+      const sigueValido = maquinas.some(
+        (m) =>
+          (m.modelo_11 || '').trim() === filtroModelo
+          && (!value || (m.fabricante_11 || '').trim() === value)
+      );
+      if (!sigueValido) setFiltroModelo('');
+    }
+  };
+
   const processedMaquinas = React.useMemo(() => {
     let data = [...maquinas];
+
+    if (filtroFabricante) {
+      data = data.filter((m) => (m.fabricante_11 || '').trim() === filtroFabricante);
+    }
+    if (filtroModelo) {
+      data = data.filter((m) => (m.modelo_11 || '').trim() === filtroModelo);
+    }
+    if (filtroAno) {
+      const ano = Number(filtroAno);
+      data = data.filter((m) => m.anofabricacion_11 === ano);
+    }
+    if (filtroEmpresa) {
+      const idEmp = Number(filtroEmpresa);
+      data = data.filter((m) => m.idempresa_11 === idEmp);
+    }
+    if (filtroEstado === 'activo') {
+      data = data.filter((m) => m.estado_11 === true);
+    } else if (filtroEstado === 'inactivo') {
+      data = data.filter((m) => m.estado_11 === false);
+    }
 
     if (filtro) {
       const upperFiltro = filtro.toUpperCase();
@@ -247,7 +332,16 @@ const MaquinaView: React.FC = () => {
     }
 
     return data;
-  }, [maquinas, filtro, sortConfig]);
+  }, [
+    maquinas,
+    filtro,
+    filtroFabricante,
+    filtroModelo,
+    filtroAno,
+    filtroEmpresa,
+    filtroEstado,
+    sortConfig,
+  ]);
 
   const paginatedMaquinas = React.useMemo(() => {
     const startIndex = (currentPage - 1) * itemsPerPage;
@@ -258,7 +352,7 @@ const MaquinaView: React.FC = () => {
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [filtro]);
+  }, [filtro, filtroFabricante, filtroModelo, filtroAno, filtroEmpresa, filtroEstado]);
 
   return (
     <div className="bodega-view">
@@ -467,17 +561,115 @@ const MaquinaView: React.FC = () => {
         </div>
       )}
 
-      <div className="form-container" style={{ marginBottom: 16 }}>
-        <label htmlFor="maq-filtro" className="sr-only">Buscar máquinas</label>
-        <input
-          id="maq-filtro"
-          className="form-input"
-          type="search"
-          placeholder="Buscar por interno, PPU, descripción, fabricante, modelo o empresa…"
-          value={filtro}
-          onChange={(e) => changeKeepingCaret(e, setFiltro)}
-          aria-label="Buscar máquinas"
-        />
+      <div className="form-container maquina-filters" role="search" aria-label="Filtros de máquinas">
+        <div className="transaccion-cinco-campos">
+          <div className="form-group">
+            <label htmlFor="maq-filtro-fab">Fabricante</label>
+            <select
+              id="maq-filtro-fab"
+              className="form-input"
+              value={filtroFabricante}
+              onChange={(e) => onChangeFabricanteFiltro(e.target.value)}
+              aria-label="Filtrar por fabricante"
+            >
+              <option value="">Todos</option>
+              {opcionesFabricante.map((fab) => (
+                <option key={fab} value={fab}>{fab}</option>
+              ))}
+            </select>
+          </div>
+          <div className="form-group">
+            <label htmlFor="maq-filtro-modelo">Modelo</label>
+            <select
+              id="maq-filtro-modelo"
+              className="form-input"
+              value={filtroModelo}
+              onChange={(e) => setFiltroModelo(e.target.value)}
+              aria-label="Filtrar por modelo"
+            >
+              <option value="">Todos</option>
+              {opcionesModelo.map((mod) => (
+                <option key={mod} value={mod}>{mod}</option>
+              ))}
+            </select>
+          </div>
+          <div className="form-group">
+            <label htmlFor="maq-filtro-ano">Año</label>
+            <select
+              id="maq-filtro-ano"
+              className="form-input"
+              value={filtroAno}
+              onChange={(e) => setFiltroAno(e.target.value)}
+              aria-label="Filtrar por año de fabricación"
+            >
+              <option value="">Todos</option>
+              {opcionesAno.map((ano) => (
+                <option key={ano} value={String(ano)}>{ano}</option>
+              ))}
+            </select>
+          </div>
+          <div className="form-group">
+            <label htmlFor="maq-filtro-empresa">Empresa</label>
+            <select
+              id="maq-filtro-empresa"
+              className="form-input"
+              value={filtroEmpresa}
+              onChange={(e) => setFiltroEmpresa(e.target.value)}
+              aria-label="Filtrar por empresa"
+            >
+              <option value="">Todas</option>
+              {empresas.map((empresa) => (
+                <option key={empresa.idempresa_15} value={String(empresa.idempresa_15)}>
+                  {empresa.nombreempresa_15}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="form-group">
+            <label htmlFor="maq-filtro-estado">Estado</label>
+            <select
+              id="maq-filtro-estado"
+              className="form-input"
+              value={filtroEstado}
+              onChange={(e) => setFiltroEstado(e.target.value)}
+              aria-label="Filtrar por estado"
+            >
+              <option value="">Todos</option>
+              <option value="activo">Activas</option>
+              <option value="inactivo">Inactivas</option>
+            </select>
+          </div>
+        </div>
+
+        <div className="form-fila-dos maquina-filters-search">
+          <div className="form-group">
+            <label htmlFor="maq-filtro">Buscar</label>
+            <input
+              id="maq-filtro"
+              className="form-input"
+              type="search"
+              placeholder="Interno, PPU, descripción…"
+              value={filtro}
+              onChange={(e) => changeKeepingCaret(e, setFiltro)}
+              aria-label="Buscar máquinas por texto"
+            />
+          </div>
+          <div className="form-group maquina-filters-actions">
+            <span className="maquina-filters-count" aria-live="polite">
+              {processedMaquinas.length} de {maquinas.length}
+            </span>
+            {hayFiltrosActivos && (
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={limpiarFiltros}
+                aria-label="Limpiar filtros"
+              >
+                Limpiar filtros
+              </button>
+            )}
+          </div>
+        </div>
       </div>
 
       <div className="table-container">
@@ -499,7 +691,13 @@ const MaquinaView: React.FC = () => {
             {loading && maquinas.length === 0 ? (
               <tr><td colSpan={9}>Cargando...</td></tr>
             ) : paginatedMaquinas.length === 0 ? (
-              <tr><td colSpan={9}>No hay máquinas registradas</td></tr>
+              <tr>
+                <td colSpan={9}>
+                  {hayFiltrosActivos
+                    ? 'No hay máquinas con los filtros aplicados'
+                    : 'No hay máquinas registradas'}
+                </td>
+              </tr>
             ) : (
               paginatedMaquinas.map((maquina) => (
                 <tr key={maquina.idmaquina_11}>

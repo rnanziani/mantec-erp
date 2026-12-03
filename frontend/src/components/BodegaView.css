@@ -530,6 +530,37 @@
     font-weight: 600;
 }
 
+.maquina-filters-search {
+    margin-bottom: 0;
+    align-items: end;
+}
+
+.maquina-filters-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    min-height: 38px;
+}
+
+.maquina-filters-count {
+    color: #6c757d;
+    font-size: 0.875rem;
+}
+
+.maquina-filters .form-group label {
+    display: block;
+    margin-bottom: 5px;
+    font-weight: 600;
+    font-size: 0.9rem;
+}
+
+.maquina-filters select.form-input {
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+}
+
 /* Accesibilidad: label visible solo para lectores de pantalla */
 .sr-only {
     position: absolute;
