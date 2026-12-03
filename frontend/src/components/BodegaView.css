@@ -70,6 +70,44 @@
     }
 }
 
+/* Filtros máquinas (7 combos): 1 / 2 / 3 / 4 columnas */
+.maquina-filtros-campos {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    margin-bottom: 16px;
+    align-items: start;
+}
+
+.maquina-filtros-campos .form-group {
+    margin-bottom: 0;
+    min-width: 0;
+}
+
+.maquina-filtros-campos select.form-input {
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+}
+
+@media (min-width: 700px) {
+    .maquina-filtros-campos {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (min-width: 900px) {
+    .maquina-filtros-campos {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+@media (min-width: 1200px) {
+    .maquina-filtros-campos {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+}
+
 /* Dos campos: 1 col teléfono, 2 desde tablet chica. */
 .form-fila-dos {
     display: grid;

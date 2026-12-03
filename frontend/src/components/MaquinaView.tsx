@@ -59,6 +59,8 @@ const MaquinaView: React.FC = () => {
   const [filtroFabricante, setFiltroFabricante] = useState('');
   const [filtroModelo, setFiltroModelo] = useState('');
   const [filtroAno, setFiltroAno] = useState('');
+  const [filtroTipo, setFiltroTipo] = useState('');
+  const [filtroCarroceria, setFiltroCarroceria] = useState('');
   const [filtroEmpresa, setFiltroEmpresa] = useState('');
   const [filtroEstado, setFiltroEstado] = useState(''); // '' | 'activo' | 'inactivo'
   const [sortConfig, setSortConfig] = useState<{ key: keyof Maquina; direction: 'asc' | 'desc' } | null>(null);
@@ -250,11 +252,23 @@ const MaquinaView: React.FC = () => {
     return Array.from(set).sort((a, b) => b - a);
   }, [maquinas]);
 
+  const opcionesTipo = React.useMemo(
+    () => uniqueSorted(maquinas.map((m) => m.tipo_11)),
+    [maquinas]
+  );
+
+  const opcionesCarroceria = React.useMemo(
+    () => uniqueSorted(maquinas.map((m) => m.carroceria_11)),
+    [maquinas]
+  );
+
   const hayFiltrosActivos = Boolean(
     filtro
     || filtroFabricante
     || filtroModelo
     || filtroAno
+    || filtroTipo
+    || filtroCarroceria
     || filtroEmpresa
     || filtroEstado
   );
@@ -264,6 +278,8 @@ const MaquinaView: React.FC = () => {
     setFiltroFabricante('');
     setFiltroModelo('');
     setFiltroAno('');
+    setFiltroTipo('');
+    setFiltroCarroceria('');
     setFiltroEmpresa('');
     setFiltroEstado('');
   };
@@ -293,6 +309,12 @@ const MaquinaView: React.FC = () => {
     if (filtroAno) {
       const ano = Number(filtroAno);
       data = data.filter((m) => m.anofabricacion_11 === ano);
+    }
+    if (filtroTipo) {
+      data = data.filter((m) => (m.tipo_11 || '').trim() === filtroTipo);
+    }
+    if (filtroCarroceria) {
+      data = data.filter((m) => (m.carroceria_11 || '').trim() === filtroCarroceria);
     }
     if (filtroEmpresa) {
       const idEmp = Number(filtroEmpresa);
@@ -339,6 +361,8 @@ const MaquinaView: React.FC = () => {
     filtroFabricante,
     filtroModelo,
     filtroAno,
+    filtroTipo,
+    filtroCarroceria,
     filtroEmpresa,
     filtroEstado,
     sortConfig,
@@ -353,7 +377,16 @@ const MaquinaView: React.FC = () => {
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [filtro, filtroFabricante, filtroModelo, filtroAno, filtroEmpresa, filtroEstado]);
+  }, [
+    filtro,
+    filtroFabricante,
+    filtroModelo,
+    filtroAno,
+    filtroTipo,
+    filtroCarroceria,
+    filtroEmpresa,
+    filtroEstado,
+  ]);
 
   return (
     <div className="bodega-view">
@@ -563,7 +596,7 @@ const MaquinaView: React.FC = () => {
       )}
 
       <div className="form-container maquina-filters" role="search" aria-label="Filtros de máquinas">
-        <div className="transaccion-cinco-campos">
+        <div className="maquina-filtros-campos">
           <div className="form-group">
             <label htmlFor="maq-filtro-fab">Fabricante</label>
             <select
@@ -606,6 +639,36 @@ const MaquinaView: React.FC = () => {
               <option value="">Todos</option>
               {opcionesAno.map((ano) => (
                 <option key={ano} value={String(ano)}>{ano}</option>
+              ))}
+            </select>
+          </div>
+          <div className="form-group">
+            <label htmlFor="maq-filtro-tipo">Tipo</label>
+            <select
+              id="maq-filtro-tipo"
+              className="form-input"
+              value={filtroTipo}
+              onChange={(e) => setFiltroTipo(e.target.value)}
+              aria-label="Filtrar por tipo"
+            >
+              <option value="">Todos</option>
+              {opcionesTipo.map((t) => (
+                <option key={t} value={t}>{t}</option>
+              ))}
+            </select>
+          </div>
+          <div className="form-group">
+            <label htmlFor="maq-filtro-carro">Carrocería</label>
+            <select
+              id="maq-filtro-carro"
+              className="form-input"
+              value={filtroCarroceria}
+              onChange={(e) => setFiltroCarroceria(e.target.value)}
+              aria-label="Filtrar por carrocería"
+            >
+              <option value="">Todas</option>
+              {opcionesCarroceria.map((c) => (
+                <option key={c} value={c}>{c}</option>
               ))}
             </select>
           </div>
