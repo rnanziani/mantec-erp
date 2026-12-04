@@ -28,6 +28,8 @@ const NEUMATICOS = [
   { nombre: 'MENU_NEUMATICOS_DANO_NEUMATICO', descripcion: 'Tipos de daño de neumático (baja)', orden: 4090 },
   { nombre: 'MENU_NEUMATICOS_DANO_LLANTA', descripcion: 'Tipos de daño de llanta', orden: 4100 },
   { nombre: 'MENU_NEUMATICOS_REPORTES', descripcion: 'Reportes de neumáticos (duración y daños)', orden: 4110 },
+  { nombre: 'MENU_NEUMATICOS_PROFUNDIDAD', descripcion: 'Rangos semáforo de profundidad (mm)', orden: 4120 },
+  { nombre: 'MENU_NEUMATICOS_PRESION', descripcion: 'Rangos semáforo de presión (PSI)', orden: 4130 },
 ];
 
 async function ensurePermiso({ nombre, descripcion, orden }) {

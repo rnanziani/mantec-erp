@@ -568,6 +568,17 @@
     font-weight: 600;
 }
 
+.semaforo-note {
+    margin: 6px 0 0;
+    color: #6c757d;
+    font-size: 0.95rem;
+}
+
+.badge-warning {
+    background: #fff3cd;
+    color: #856404;
+}
+
 .maquina-filters-search {
     margin-bottom: 0;
     align-items: end;

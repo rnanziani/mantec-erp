@@ -128,6 +128,8 @@ export const API_PREFIX_RULES: Array<{
   { prefix: '/api/posiciones-neumatico', permission: 'MENU_NEUMATICOS_POSICIONES', readAuthOnly: true },
   { prefix: '/api/tipos-dano-neumatico', permission: 'MENU_NEUMATICOS_DANO_NEUMATICO', readAuthOnly: true },
   { prefix: '/api/tipos-dano-llanta', permission: 'MENU_NEUMATICOS_DANO_LLANTA', readAuthOnly: true },
+  { prefix: '/api/profundidad-neumaticos', permission: 'MENU_NEUMATICOS_PROFUNDIDAD' },
+  { prefix: '/api/presion-neumaticos', permission: 'MENU_NEUMATICOS_PRESION' },
 
   // Gestión alternadores
   { prefix: '/api/tipos-comp-alternador', permission: 'MENU_MANTENEDORES_TIPOS_COMP', readAuthOnly: true },

@@ -187,7 +187,9 @@ const Sidebar: React.FC<SidebarProps> = ({ onNavigate, currentView }) => {
                 { id: 'patrones-rotacion', label: 'Patrones de Rotación', icon: '🔄', path: 'patrones-rotacion', permissionRequired: 'MENU_NEUMATICOS_PATRONES_ROTACION' },
                 { id: 'llantas', label: 'Tipo Llanta', icon: '⭕', path: 'llantas', permissionRequired: 'MENU_NEUMATICOS_TIPO_LLANTA' },
                 { id: 'dano-neumatico', label: 'Daño neumático', icon: '⚠️', path: 'dano-neumatico', permissionRequired: 'MENU_NEUMATICOS_DANO_NEUMATICO' },
-                { id: 'dano-llanta', label: 'Daño llanta', icon: '🔧', path: 'dano-llanta', permissionRequired: 'MENU_NEUMATICOS_DANO_LLANTA' }
+                { id: 'dano-llanta', label: 'Daño llanta', icon: '🔧', path: 'dano-llanta', permissionRequired: 'MENU_NEUMATICOS_DANO_LLANTA' },
+                { id: 'profundidad-neumatico', label: 'Profundidad', icon: '📏', path: 'profundidad-neumatico', permissionRequired: 'MENU_NEUMATICOS_PROFUNDIDAD' },
+                { id: 'presion-neumatico', label: 'Presión', icon: '⏲️', path: 'presion-neumatico', permissionRequired: 'MENU_NEUMATICOS_PRESION' },
             ]
         },
         {

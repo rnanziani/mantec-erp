@@ -146,6 +146,40 @@ export interface UpdateEstadoNeumaticoDTO {
 }
 
 /**
+ * Semáforo profundidad (mm)
+ * Tabla: tbl_100_profundidad_neumaticos
+ */
+export interface ProfundidadNeumatico {
+  id_profundidad_100: number;
+  color_100: string;
+  lim_max_100: number | string;
+  lim_min_100: number | string;
+  estado_100: string;
+}
+
+export interface UpdateProfundidadNeumaticoDTO {
+  lim_min_100: number;
+  lim_max_100: number;
+}
+
+/**
+ * Semáforo presión (PSI) — solo Bueno / Malo
+ * Tabla: tbl_101_presion_neumaticos
+ */
+export interface PresionNeumatico {
+  id_presion_101: number;
+  color_101: string;
+  lim_max_101: number | string;
+  lim_min_101: number | string;
+  estado_101: string;
+}
+
+export interface UpdatePresionNeumaticoDTO {
+  lim_min_101: number;
+  lim_max_101: number;
+}
+
+/**
  * Máquina
  * Tabla: tbl_11_maquina
  */
