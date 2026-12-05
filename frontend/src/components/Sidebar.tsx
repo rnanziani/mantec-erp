@@ -175,6 +175,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onNavigate, currentView }) => {
             permissionRequired: 'MENU_NEUMATICOS',
             children: [
                 { id: 'nt-sec-operacion', label: 'Operación', icon: '', isSection: true },
+                { id: 'inspeccion-neumatico', label: 'Inspección', icon: '🩺', path: 'inspeccion-neumatico', permissionRequired: 'MENU_NEUMATICOS_INSPECCION' },
                 { id: 'trazabilidad-neumatico', label: 'Trazabilidad', icon: '📝', path: 'trazabilidad-neumatico', permissionRequired: 'MENU_NEUMATICOS_TRAZABILIDAD' },
                 { id: 'historial-neumatico', label: 'Historial', icon: '📋', path: 'historial-neumatico', permissionRequired: 'MENU_NEUMATICOS_HISTORIAL' },
                 { id: 'duracion-neumatico', label: 'Duración neumáticos', icon: '⏱️', path: 'duracion-neumatico', permissionRequired: 'MENU_NEUMATICOS_REPORTES' },

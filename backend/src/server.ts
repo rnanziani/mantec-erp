@@ -74,6 +74,8 @@ import trazabilidadNeumaticoRoutes from './routes/trazabilidadNeumaticoRoutes.js
 import reportesNeumaticoRoutes from './routes/reportesNeumaticoRoutes.js';
 import profundidadNeumaticoRoutes from './routes/profundidadNeumaticoRoutes.js';
 import presionNeumaticoRoutes from './routes/presionNeumaticoRoutes.js';
+import medicionProfundidadRoutes from './routes/medicionProfundidadRoutes.js';
+import medicionPresionRoutes from './routes/medicionPresionRoutes.js';
 import reportesRepuestoDanadoRoutes from './routes/reportesRepuestoDanadoRoutes.js';
 import unidadRepuestoRoutes from './routes/unidadRepuestoRoutes.js';
 import movimientoRepuestoRoutes from './routes/movimientoRepuestoRoutes.js';
@@ -266,6 +268,8 @@ app.use('/api/trazabilidad-neumatico', trazabilidadNeumaticoRoutes);
 app.use('/api/reportes-neumatico', reportesNeumaticoRoutes);
 app.use('/api/profundidad-neumaticos', profundidadNeumaticoRoutes);
 app.use('/api/presion-neumaticos', presionNeumaticoRoutes);
+app.use('/api/mediciones-profundidad', medicionProfundidadRoutes);
+app.use('/api/mediciones-presion', medicionPresionRoutes);
 app.use('/api/reportes-repuestos-danados', reportesRepuestoDanadoRoutes);
 app.use('/api/unidades-repuesto', unidadRepuestoRoutes);
 app.use('/api/movimientos-repuesto', movimientoRepuestoRoutes);

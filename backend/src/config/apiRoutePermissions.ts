@@ -130,6 +130,8 @@ export const API_PREFIX_RULES: Array<{
   { prefix: '/api/tipos-dano-llanta', permission: 'MENU_NEUMATICOS_DANO_LLANTA', readAuthOnly: true },
   { prefix: '/api/profundidad-neumaticos', permission: 'MENU_NEUMATICOS_PROFUNDIDAD' },
   { prefix: '/api/presion-neumaticos', permission: 'MENU_NEUMATICOS_PRESION' },
+  { prefix: '/api/mediciones-profundidad', permission: 'MENU_NEUMATICOS_INSPECCION' },
+  { prefix: '/api/mediciones-presion', permission: 'MENU_NEUMATICOS_INSPECCION' },
 
   // Gestión alternadores
   { prefix: '/api/tipos-comp-alternador', permission: 'MENU_MANTENEDORES_TIPOS_COMP', readAuthOnly: true },

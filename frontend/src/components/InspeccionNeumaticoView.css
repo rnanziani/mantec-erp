@@ -1,0 +1,185 @@
+.inspeccion-neumatico-view {
+  padding: 20px;
+}
+
+.inspeccion-cabecera-campos {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  margin-bottom: 16px;
+  align-items: start;
+}
+
+.inspeccion-cabecera-campos .form-group {
+  margin-bottom: 0;
+  min-width: 0;
+}
+
+.inspeccion-cabecera-campos .searchable-select,
+.inspeccion-cabecera-campos input,
+.inspeccion-cabecera-campos select {
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+@media (min-width: 700px) {
+  .inspeccion-cabecera-campos {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1000px) {
+  .inspeccion-cabecera-campos {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1200px) {
+  .inspeccion-cabecera-campos {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.inspeccion-paneles {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+@media (min-width: 900px) {
+  .inspeccion-paneles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.inspeccion-panel {
+  background: #fff;
+  border: 1px solid #dee2e6;
+  border-radius: 8px;
+  padding: 16px;
+  min-width: 0;
+}
+
+.inspeccion-panel h3 {
+  margin: 0 0 12px;
+  color: #2c3e50;
+  font-size: 1.05rem;
+}
+
+.inspeccion-surcos {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+@media (min-width: 600px) {
+  .inspeccion-surcos {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 900px) {
+  .inspeccion-surcos.surcos-5 {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+
+  .inspeccion-surcos.surcos-4 {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .inspeccion-surcos.surcos-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.inspeccion-semaforo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0 14px;
+  min-height: 28px;
+}
+
+.inspeccion-semaforo-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.inspeccion-semaforo-pill.verde {
+  background: #d4edda;
+  color: #155724;
+}
+
+.inspeccion-semaforo-pill.amarillo {
+  background: #fff3cd;
+  color: #856404;
+}
+
+.inspeccion-semaforo-pill.rojo {
+  background: #f8d7da;
+  color: #721c24;
+}
+
+.inspeccion-semaforo-pill.neutro {
+  background: #e9ecef;
+  color: #495057;
+}
+
+.inspeccion-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.inspeccion-codigo-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+@media (min-width: 700px) {
+  .inspeccion-codigo-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+  }
+}
+
+.inspeccion-historial {
+  overflow-x: auto;
+}
+
+.inspeccion-historial table {
+  width: 100%;
+  min-width: 640px;
+  border-collapse: collapse;
+}
+
+.inspeccion-historial th,
+.inspeccion-historial td {
+  padding: 8px 10px;
+  border-bottom: 1px solid #dee2e6;
+  text-align: left;
+  font-size: 0.9rem;
+}
+
+.inspeccion-historial th {
+  background: #f1f3f5;
+  white-space: nowrap;
+}
+
+.inspeccion-nota {
+  color: #6c757d;
+  font-size: 0.9rem;
+  margin: 0 0 16px;
+}

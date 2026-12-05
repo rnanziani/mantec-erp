@@ -74,6 +74,7 @@ import TrazabilidadNeumaticoView from './components/TrazabilidadNeumaticoView';
 import DuracionNeumaticoView from './components/DuracionNeumaticoView';
 import DanosConductorNeumaticoView from './components/DanosConductorNeumaticoView';
 import SemaforoNeumaticoView from './components/SemaforoNeumaticoView';
+import InspeccionNeumaticoView from './components/InspeccionNeumaticoView';
 import ReportesRepuestoDanadoView from './components/ReportesRepuestoDanadoView';
 import UnidadRepuestoView from './components/UnidadRepuestoView';
 import MovimientoRepuestoView from './components/MovimientoRepuestoView';
@@ -219,6 +220,7 @@ function App() {
     'danos-conductor-neumatico': 'MENU_NEUMATICOS_REPORTES',
     'profundidad-neumatico': 'MENU_NEUMATICOS_PROFUNDIDAD',
     'presion-neumatico': 'MENU_NEUMATICOS_PRESION',
+    'inspeccion-neumatico': 'MENU_NEUMATICOS_INSPECCION',
     'herramientas': 'MENU_PANOL_HERRAMIENTAS',
     'movimientos-panol': 'MENU_PANOL_MOVIMIENTOS',
     'clases-epp': 'MENU_EPP_CLASES',
@@ -622,6 +624,9 @@ function App() {
           )}
           {currentView === 'presion-neumatico' && hasRouteAccess('presion-neumatico') && (
             <SemaforoNeumaticoView modo="presion" />
+          )}
+          {currentView === 'inspeccion-neumatico' && hasRouteAccess('inspeccion-neumatico') && (
+            <InspeccionNeumaticoView />
           )}
 
           {currentView === 'login' && <LoginForm />}

@@ -180,6 +180,87 @@ export interface UpdatePresionNeumaticoDTO {
 }
 
 /**
+ * Medición de profundidad (hechos)
+ * Tabla: tbl_102_medicion_profundidad
+ */
+export interface MedicionProfundidad {
+  idmedicion_102: number;
+  idmaquina_102: number;
+  km_maquina_102: number | string;
+  idneumatico_102: number;
+  cod_neumatico_leido_102?: string | null;
+  payload_bluetooth_102?: unknown;
+  idconductor_102: number;
+  idtecnico_102: number;
+  fecha_102: string;
+  hora_102: string;
+  origen_102: 'bluetooth' | 'manual' | string;
+  cantidad_surcos_102: number;
+  surco1_102: number | string | null;
+  surco2_102: number | string | null;
+  surco3_102: number | string | null;
+  surco4_102: number | string | null;
+  surco5_102: number | string | null;
+  promedio_102: number | string;
+  creado_en?: string;
+  actualizado_en?: string;
+}
+
+export interface CreateMedicionProfundidadDTO {
+  idmaquina_102: number;
+  km_maquina_102?: number;
+  idneumatico_102?: number;
+  cod_neumatico_leido_102?: string | null;
+  payload_bluetooth_102?: unknown;
+  idconductor_102: number;
+  idtecnico_102: number;
+  fecha_102?: string;
+  hora_102?: string;
+  origen_102?: 'bluetooth' | 'manual';
+  cantidad_surcos_102?: 3 | 4 | 5;
+  surco1_102?: number | null;
+  surco2_102?: number | null;
+  surco3_102?: number | null;
+  surco4_102?: number | null;
+  surco5_102?: number | null;
+}
+
+/**
+ * Medición de presión (hechos)
+ * Tabla: tbl_103_medicion_presion
+ */
+export interface MedicionPresion {
+  idmedicion_103: number;
+  idmaquina_103: number;
+  km_maquina_103: number | string;
+  idneumatico_103: number;
+  cod_neumatico_leido_103?: string | null;
+  payload_bluetooth_103?: unknown;
+  idconductor_103: number;
+  idtecnico_103: number;
+  fecha_103: string;
+  hora_103: string;
+  origen_103: 'bluetooth' | 'manual' | string;
+  presion_103: number | string;
+  creado_en?: string;
+  actualizado_en?: string;
+}
+
+export interface CreateMedicionPresionDTO {
+  idmaquina_103: number;
+  km_maquina_103?: number;
+  idneumatico_103?: number;
+  cod_neumatico_leido_103?: string | null;
+  payload_bluetooth_103?: unknown;
+  idconductor_103: number;
+  idtecnico_103: number;
+  fecha_103?: string;
+  hora_103?: string;
+  origen_103?: 'bluetooth' | 'manual';
+  presion_103: number;
+}
+
+/**
  * Máquina
  * Tabla: tbl_11_maquina
  */
