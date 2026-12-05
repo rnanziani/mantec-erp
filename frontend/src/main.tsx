@@ -4,8 +4,10 @@ import './index.css'
 import App from './App.tsx'
 import ErrorBoundary from './components/ErrorBoundary'
 import { installApiAuthInterceptor } from './lib/apiClient.ts'
+import { installForceUppercaseInputs } from './lib/forceUppercaseInputs.ts'
 
 installApiAuthInterceptor()
+installForceUppercaseInputs()
 
 const rootEl = document.getElementById('root')
 if (!rootEl) {

@@ -1575,7 +1575,6 @@ const AsignacionPrendasView: React.FC = () => {
                 onChange={setIdTrabajadorReporte}
                 options={[{ value: '', label: 'Todos los trabajadores' }, ...trabajadorOptions]}
                 placeholder="Todos los trabajadores..."
-                uppercase={false}
                 aria-label="Filtrar reporte por trabajador"
                 emptyMessage="Sin trabajadores"
               />
@@ -2103,7 +2102,6 @@ const AsignacionPrendasView: React.FC = () => {
                 options={trabajadorOptions}
                 placeholder="Apellido, nombre o RUT..."
                 required
-                uppercase={false}
                 aria-label="Buscar o seleccionar trabajador"
                 emptyMessage={
                   trabajadores.length === 0
@@ -2122,7 +2120,6 @@ const AsignacionPrendasView: React.FC = () => {
                 options={responsableOptions}
                 placeholder="Buscar responsable..."
                 required
-                uppercase={false}
                 aria-label="Buscar o seleccionar responsable"
                 emptyMessage={responsables.length === 0 ? 'Cargando responsables...' : 'No se encontraron responsables'}
               />

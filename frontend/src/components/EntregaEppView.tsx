@@ -1219,7 +1219,6 @@ const EntregaEppView: React.FC = () => {
               onChange={setFiltroTrabajadorId}
               options={trabajadorFiltroOptions}
               placeholder="Filtrar trabajador..."
-              uppercase={false}
               aria-label="Filtrar por trabajador"
               emptyMessage="Sin trabajadores en entregas"
             />
@@ -1231,7 +1230,6 @@ const EntregaEppView: React.FC = () => {
               onChange={setFiltroEmpresaId}
               options={empresaFiltroOptions}
               placeholder="Filtrar empresa..."
-              uppercase={false}
               aria-label="Filtrar por empresa"
               emptyMessage="Sin empresas"
             />

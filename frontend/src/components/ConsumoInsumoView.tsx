@@ -1003,7 +1003,6 @@ const ConsumoInsumoView: React.FC = () => {
                   options={trabajadorOptions}
                   placeholder="Apellido, nombre o RUT..."
                   required
-                  uppercase={false}
                   aria-label="Buscar o seleccionar trabajador"
                   emptyMessage={trabajadores.length === 0 ? 'Cargando trabajadores...' : 'No se encontraron trabajadores'}
                 />
@@ -1030,7 +1029,6 @@ const ConsumoInsumoView: React.FC = () => {
                   options={responsableOptions}
                   placeholder="Buscar responsable..."
                   required
-                  uppercase={false}
                   aria-label="Buscar o seleccionar responsable"
                   emptyMessage={responsables.length === 0 ? 'Cargando responsables...' : 'No se encontraron responsables'}
                 />

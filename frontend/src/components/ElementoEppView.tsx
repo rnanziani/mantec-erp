@@ -702,7 +702,6 @@ const ElementoEppView: React.FC = () => {
               onChange={handleClaseFiltroChange}
               options={claseFiltroOptions}
               placeholder="Filtrar clase..."
-              uppercase={false}
               aria-label="Filtrar por clase"
               emptyMessage="Sin clases"
             />
@@ -714,7 +713,6 @@ const ElementoEppView: React.FC = () => {
               onChange={handleTipoFiltroChange}
               options={tipoFiltroOptions}
               placeholder="Filtrar tipo..."
-              uppercase={false}
               aria-label="Filtrar por tipo"
               emptyMessage="Sin tipos para esta clase"
             />
@@ -726,7 +724,6 @@ const ElementoEppView: React.FC = () => {
               onChange={setFiltroCategoria}
               options={categoriaFiltroOptions}
               placeholder="Filtrar categoría..."
-              uppercase={false}
               aria-label="Filtrar por categoría"
               emptyMessage="Sin categorías"
             />

@@ -1033,7 +1033,6 @@ const TransaccionView: React.FC = () => {
                   onChange={setIdTecnico}
                   options={[{ value: '', label: 'Sin técnico (opcional)' }, ...tecnicoFormOptions]}
                   placeholder="Buscar por nombre o apellido..."
-                  uppercase={false}
                   aria-label="Buscar o seleccionar técnico"
                   emptyMessage="No se encontraron técnicos"
                 />
@@ -1526,7 +1525,6 @@ const TransaccionView: React.FC = () => {
               onChange={setFiltroIdTecnico}
               options={[{ value: '', label: 'Todos' }, ...filtroTecnicoOptions]}
               placeholder="Todos los técnicos..."
-              uppercase={false}
               aria-label="Filtrar por técnico"
               emptyMessage="Sin técnicos"
             />

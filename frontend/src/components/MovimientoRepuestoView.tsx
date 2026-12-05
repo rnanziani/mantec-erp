@@ -310,7 +310,6 @@ const MovimientoRepuestoView: React.FC = () => {
                   onChange={setIdTecnico}
                   options={[{ value: '', label: 'Sin técnico' }, ...tecOpts]}
                   placeholder="Opcional…"
-                  uppercase={false}
                 />
               </div>
             </div>
@@ -414,7 +413,6 @@ const MovimientoRepuestoView: React.FC = () => {
               onChange={setFiltroTecnico}
               options={[{ value: '', label: 'Todos' }, ...tecOpts]}
               placeholder="Todos…"
-              uppercase={false}
             />
           </div>
           <div className="form-group" style={{ margin: 0, flex: '1 1 180px' }}>

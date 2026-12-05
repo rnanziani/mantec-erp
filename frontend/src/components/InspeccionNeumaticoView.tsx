@@ -104,7 +104,7 @@ const InspeccionNeumaticoView: React.FC = () => {
     () =>
       maquinas.map((m) => ({
         value: String(m.idmaquina_11),
-        label: `${m.ppu_11 || ''} — ${m.numinterno_11 || ''}`.trim(),
+        label: `${m.ppu_11 || ''} — ${m.numinterno_11 || ''}`.trim().toUpperCase(),
       })),
     [maquinas]
   );
@@ -114,7 +114,7 @@ const InspeccionNeumaticoView: React.FC = () => {
       trabajadores.map((t) => {
         const nom = [t.nombre_06, t.apaterno_06, t.amaterno_06].filter(Boolean).join(' ');
         const rut = t.ruttrabajador_06 ? ` (${t.ruttrabajador_06})` : '';
-        return { value: String(t.idtrabajador_06), label: `${nom}${rut}` };
+        return { value: String(t.idtrabajador_06), label: `${nom}${rut}`.toUpperCase() };
       }),
     [trabajadores]
   );
@@ -123,7 +123,7 @@ const InspeccionNeumaticoView: React.FC = () => {
     () =>
       tecnicos.map((t) => ({
         value: String(t.id_tecnico_21),
-        label: [t.nombres_21, t.a_paterno_21, t.a_materno_21].filter(Boolean).join(' '),
+        label: [t.nombres_21, t.a_paterno_21, t.a_materno_21].filter(Boolean).join(' ').toUpperCase(),
       })),
     [tecnicos]
   );
@@ -132,7 +132,7 @@ const InspeccionNeumaticoView: React.FC = () => {
     () =>
       neumaticos.map((n) => ({
         value: String(n.id_neumatico_31),
-        label: etiquetaNeumatico(n),
+        label: etiquetaNeumatico(n).toUpperCase(),
       })),
     [neumaticos]
   );
@@ -182,10 +182,10 @@ const InspeccionNeumaticoView: React.FC = () => {
             id: Number(r.idmedicion_102),
             fecha: String(r.fecha_102 || '').slice(0, 10),
             hora: String(r.hora_102 || '').slice(0, 8),
-            maquina: `${r.maquina_ppu || ''} ${r.maquina_numinterno || ''}`.trim(),
-            codigo: String(r.cod_neumatico_31 || r.cod_neumatico_leido_102 || ''),
-            origen: String(r.origen_102 || ''),
-            valor: `${r.promedio_102} mm`,
+            maquina: `${r.maquina_ppu || ''} ${r.maquina_numinterno || ''}`.trim().toUpperCase(),
+            codigo: String(r.cod_neumatico_31 || r.cod_neumatico_leido_102 || '').toUpperCase(),
+            origen: String(r.origen_102 || '').toUpperCase(),
+            valor: `${r.promedio_102} MM`,
             semaforo: (r.semaforo as SemaforoInfo) || null,
           });
         }
@@ -197,9 +197,9 @@ const InspeccionNeumaticoView: React.FC = () => {
             id: Number(r.idmedicion_103),
             fecha: String(r.fecha_103 || '').slice(0, 10),
             hora: String(r.hora_103 || '').slice(0, 8),
-            maquina: `${r.maquina_ppu || ''} ${r.maquina_numinterno || ''}`.trim(),
-            codigo: String(r.cod_neumatico_31 || r.cod_neumatico_leido_103 || ''),
-            origen: String(r.origen_103 || ''),
+            maquina: `${r.maquina_ppu || ''} ${r.maquina_numinterno || ''}`.trim().toUpperCase(),
+            codigo: String(r.cod_neumatico_31 || r.cod_neumatico_leido_103 || '').toUpperCase(),
+            origen: String(r.origen_103 || '').toUpperCase(),
             valor: `${r.presion_103} PSI`,
             semaforo: (r.semaforo as SemaforoInfo) || null,
           });
@@ -432,18 +432,61 @@ const InspeccionNeumaticoView: React.FC = () => {
       </p>
 
       <div className="form-container">
-        <h3 style={{ marginTop: 0 }}>Cabecera</h3>
-        <div className="inspeccion-cabecera-campos">
+        <h3 style={{ marginTop: 0 }}>Datos de la inspección</h3>
+        <div className="transaccion-cinco-campos">
           <div className="form-group">
-            <label htmlFor="insp-maq">Máquina</label>
+            <label htmlFor="insp-maq">Máquina *</label>
             <SearchableSelect
               id="insp-maq"
               value={idMaquina}
               onChange={setIdMaquina}
               options={maquinaOptions}
-              placeholder="Patente o interno…"
+              placeholder="Patente o interno..."
               required
+              uppercase
+              aria-label="Buscar o seleccionar máquina"
               emptyMessage="Sin máquinas"
+            />
+          </div>
+          <div className="form-group">
+            <label htmlFor="insp-cond">Conductor *</label>
+            <SearchableSelect
+              id="insp-cond"
+              value={idConductor}
+              onChange={setIdConductor}
+              options={conductorOptions}
+              placeholder="Apellido, nombre o RUT..."
+              required
+              uppercase
+              aria-label="Buscar o seleccionar conductor"
+              emptyMessage="Sin conductores"
+            />
+          </div>
+          <div className="form-group">
+            <label htmlFor="insp-tec">Técnico *</label>
+            <SearchableSelect
+              id="insp-tec"
+              value={idTecnico}
+              onChange={setIdTecnico}
+              options={tecnicoOptions}
+              placeholder="Buscar técnico..."
+              required
+              uppercase
+              aria-label="Buscar o seleccionar técnico"
+              emptyMessage="Sin técnicos"
+            />
+          </div>
+          <div className="form-group">
+            <label htmlFor="insp-neu">Neumático</label>
+            <SearchableSelect
+              id="insp-neu"
+              value={idNeumatico}
+              onChange={onNeumaticoChange}
+              options={neumaticoOptions}
+              placeholder="Código / marca..."
+              uppercase
+              aria-label="Buscar o seleccionar neumático"
+              emptyMessage="Sin neumáticos"
             />
           </div>
           <div className="form-group">
@@ -457,60 +500,28 @@ const InspeccionNeumaticoView: React.FC = () => {
               aria-label="Kilometraje"
             />
           </div>
+        </div>
+
+        <div className="inspeccion-cabecera-campos" style={{ marginTop: 12 }}>
           <div className="form-group">
-            <label htmlFor="insp-cond">Conductor</label>
-            <SearchableSelect
-              id="insp-cond"
-              value={idConductor}
-              onChange={setIdConductor}
-              options={conductorOptions}
-              placeholder="Apellido o RUT…"
-              required
-              emptyMessage="Sin conductores"
-            />
-          </div>
-          <div className="form-group">
-            <label htmlFor="insp-tec">Técnico</label>
-            <SearchableSelect
-              id="insp-tec"
-              value={idTecnico}
-              onChange={setIdTecnico}
-              options={tecnicoOptions}
-              placeholder="Buscar técnico…"
-              required
-              emptyMessage="Sin técnicos"
-            />
-          </div>
-          <div className="form-group">
-            <label htmlFor="insp-fecha">Fecha</label>
+            <label htmlFor="insp-fecha">Fecha *</label>
             <input id="insp-fecha" type="date" className="form-input" value={fecha} onChange={(e) => setFecha(e.target.value)} />
           </div>
           <div className="form-group">
-            <label htmlFor="insp-hora">Hora</label>
+            <label htmlFor="insp-hora">Hora *</label>
             <input id="insp-hora" type="time" className="form-input" value={hora} onChange={(e) => setHora(e.target.value)} />
           </div>
           <div className="form-group">
             <label htmlFor="insp-origen">Origen lectura</label>
             <select
               id="insp-origen"
-              className="form-input"
+              className="form-input inspeccion-uppercase"
               value={origen}
               onChange={(e) => setOrigen(e.target.value as Origen)}
             >
-              <option value="bluetooth">Bluetooth (dispositivo)</option>
-              <option value="manual">Manual (plan B)</option>
+              <option value="bluetooth">BLUETOOTH (DISPOSITIVO)</option>
+              <option value="manual">MANUAL (PLAN B)</option>
             </select>
-          </div>
-          <div className="form-group">
-            <label htmlFor="insp-neu">Neumático</label>
-            <SearchableSelect
-              id="insp-neu"
-              value={idNeumatico}
-              onChange={onNeumaticoChange}
-              options={neumaticoOptions}
-              placeholder="Código / marca…"
-              emptyMessage="Sin neumáticos"
-            />
           </div>
         </div>
 
@@ -519,14 +530,15 @@ const InspeccionNeumaticoView: React.FC = () => {
             <label htmlFor="insp-cod">Código leído (eco Bluetooth)</label>
             <input
               id="insp-cod"
-              className="form-input"
+              className="form-input inspeccion-uppercase"
               value={codigoLeido}
-              onChange={(e) => setCodigoLeido(e.target.value)}
+              onChange={(e) => setCodigoLeido(e.target.value.toUpperCase())}
               placeholder="Ej. T26GY0123"
               aria-describedby="insp-cod-help"
+              autoCapitalize="characters"
             />
             <small id="insp-cod-help" className="inspeccion-nota">
-              Si viene del dispositivo, resuélvelo contra el padrón.
+              SI VIENE DEL DISPOSITIVO, RESUÉLVELO CONTRA EL PADRÓN.
             </small>
           </div>
           <button type="button" className="btn btn-secondary" onClick={() => void resolverCodigo()}>

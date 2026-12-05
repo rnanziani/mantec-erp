@@ -2,6 +2,14 @@
   padding: 20px;
 }
 
+/* Controles de texto: solo mayúsculas (mismo criterio que Asignación Aseo) */
+.inspeccion-neumatico-view .inspeccion-uppercase,
+.inspeccion-neumatico-view .searchable-select-input,
+.inspeccion-neumatico-view .searchable-select-option,
+.inspeccion-neumatico-view .inspeccion-historial td {
+  text-transform: uppercase;
+}
+
 .inspeccion-cabecera-campos {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
