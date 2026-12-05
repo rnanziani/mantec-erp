@@ -44,7 +44,9 @@ function pillClass(color?: string): string {
 function promedioSurcos(vals: Array<string | number>, n: number): number | null {
   const nums: number[] = [];
   for (let i = 0; i < n; i++) {
-    const v = Number(vals[i]);
+    const raw = String(vals[i] ?? '').trim();
+    if (!raw) return null; // no promediar surcos vacíos (Number('') === 0)
+    const v = Number(raw);
     if (!Number.isFinite(v)) return null;
     nums.push(v);
   }
@@ -62,7 +64,13 @@ const InspeccionNeumaticoView: React.FC = () => {
     Array<{ idtrabajador_06: number; nombre_06: string; apaterno_06?: string; amaterno_06?: string; ruttrabajador_06?: string }>
   >([]);
   const [tecnicos, setTecnicos] = useState<
-    Array<{ id_tecnico_21: number; nombres_21: string; a_paterno_21?: string; a_materno_21?: string }>
+    Array<{
+      id_tecnico_21: number;
+      nombres_21: string;
+      a_paterno_21?: string;
+      a_materno_21?: string;
+      estado_21?: boolean;
+    }>
   >([]);
   const [neumaticos, setNeumaticos] = useState<
     Array<{
@@ -143,7 +151,11 @@ const InspeccionNeumaticoView: React.FC = () => {
       const [mq, tr, te, ne] = jsons;
       if (mq.success && Array.isArray(mq.data)) setMaquinas(mq.data as typeof maquinas);
       if (tr.success && Array.isArray(tr.data)) setTrabajadores(tr.data as typeof trabajadores);
-      if (te.success && Array.isArray(te.data)) setTecnicos(te.data as typeof tecnicos);
+      if (te.success && Array.isArray(te.data)) {
+        // Solo técnicos activos (estado_21 = true), mismo criterio que recepción/expediente
+        const todos = te.data as typeof tecnicos;
+        setTecnicos(todos.filter((t) => t.estado_21 !== false));
+      }
       if (ne.success && Array.isArray(ne.data)) setNeumaticos(ne.data as typeof neumaticos);
     } catch (err) {
       console.error(err);
