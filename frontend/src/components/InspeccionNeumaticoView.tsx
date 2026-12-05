@@ -4,7 +4,6 @@ import './InspeccionNeumaticoView.css';
 import SearchableSelect from './shared/SearchableSelect';
 import { apiFetch, apiUrl } from '../lib/apiClient';
 import { formatEnteroKm, parseEnteroKm } from '../utils/formatKm';
-import { etiquetaNeumatico } from '../utils/neumaticoEtiqueta';
 import { showError, showSuccess } from '../utils/swal';
 
 type Origen = 'bluetooth' | 'manual';
@@ -22,6 +21,20 @@ interface ApiResponse<T = unknown> {
   error?: string;
   message?: string;
 }
+
+type CubiertaSlot = {
+  idposicion_73: number;
+  codigo_73: string;
+  descripcion_73: string;
+  numero_73: number | null;
+  ocupada: boolean;
+  idneumatico_31: number | null;
+  cod_neumatico_31: string | null;
+  marca_32: string | null;
+  modelo_31: string | null;
+  medida_31: string | null;
+  estado_33: string | null;
+};
 
 type HistRow = {
   tipo: 'profundidad' | 'presion';
@@ -45,7 +58,7 @@ function promedioSurcos(vals: Array<string | number>, n: number): number | null 
   const nums: number[] = [];
   for (let i = 0; i < n; i++) {
     const raw = String(vals[i] ?? '').trim();
-    if (!raw) return null; // no promediar surcos vacíos (Number('') === 0)
+    if (!raw) return null;
     const v = Number(raw);
     if (!Number.isFinite(v)) return null;
     nums.push(v);
@@ -56,10 +69,13 @@ function promedioSurcos(vals: Array<string | number>, n: number): number | null 
 
 const InspeccionNeumaticoView: React.FC = () => {
   const [loading, setLoading] = useState(true);
+  const [loadingSlots, setLoadingSlots] = useState(false);
   const [savingProf, setSavingProf] = useState(false);
   const [savingPres, setSavingPres] = useState(false);
 
-  const [maquinas, setMaquinas] = useState<Array<{ idmaquina_11: number; numinterno_11?: string; ppu_11?: string }>>([]);
+  const [maquinas, setMaquinas] = useState<
+    Array<{ idmaquina_11: number; numinterno_11?: string | null; ppu_11?: string | null; cubiertas_delanteras?: number }>
+  >([]);
   const [trabajadores, setTrabajadores] = useState<
     Array<{ idtrabajador_06: number; nombre_06: string; apaterno_06?: string; amaterno_06?: string; ruttrabajador_06?: string }>
   >([]);
@@ -72,20 +88,13 @@ const InspeccionNeumaticoView: React.FC = () => {
       estado_21?: boolean;
     }>
   >([]);
-  const [neumaticos, setNeumaticos] = useState<
-    Array<{
-      id_neumatico_31: number;
-      cod_neumatico_31: string;
-      marca_32?: string;
-      modelo_31?: string | null;
-      medida_31?: string | null;
-    }>
-  >([]);
+  const [slots, setSlots] = useState<CubiertaSlot[]>([]);
 
   const [idMaquina, setIdMaquina] = useState('');
   const [idConductor, setIdConductor] = useState('');
   const [idTecnico, setIdTecnico] = useState('');
   const [idNeumatico, setIdNeumatico] = useState('');
+  const [idPosicion, setIdPosicion] = useState('');
   const [codigoLeido, setCodigoLeido] = useState('');
   const [km, setKm] = useState('0');
   const [fecha, setFecha] = useState(new Date().toISOString().slice(0, 10));
@@ -100,11 +109,16 @@ const InspeccionNeumaticoView: React.FC = () => {
   const [semaforoPres, setSemaforoPres] = useState<SemaforoInfo | null>(null);
   const [historial, setHistorial] = useState<HistRow[]>([]);
 
+  const slotSeleccionado = useMemo(
+    () => slots.find((s) => String(s.idposicion_73) === idPosicion) || null,
+    [slots, idPosicion]
+  );
+
   const maquinaOptions = useMemo(
     () =>
       maquinas.map((m) => ({
         value: String(m.idmaquina_11),
-        label: `${m.ppu_11 || ''} — ${m.numinterno_11 || ''}`.trim().toUpperCase(),
+        label: `${m.ppu_11 || ''} — ${m.numinterno_11 || ''} (${m.cubiertas_delanteras || 0} DEL)`.trim().toUpperCase(),
       })),
     [maquinas]
   );
@@ -128,40 +142,54 @@ const InspeccionNeumaticoView: React.FC = () => {
     [tecnicos]
   );
 
-  const neumaticoOptions = useMemo(
-    () =>
-      neumaticos.map((n) => ({
-        value: String(n.id_neumatico_31),
-        label: etiquetaNeumatico(n).toUpperCase(),
-      })),
-    [neumaticos]
-  );
-
-  const promedio = useMemo(
-    () => promedioSurcos(surcos, cantidadSurcos),
-    [surcos, cantidadSurcos]
-  );
+  const promedio = useMemo(() => promedioSurcos(surcos, cantidadSurcos), [surcos, cantidadSurcos]);
 
   const loadCatalogos = useCallback(async () => {
     setLoading(true);
     try {
-      const urls = [apiUrl('/maquinas'), apiUrl('/trabajadores'), apiUrl('/tecnicos'), apiUrl('/neumaticos')];
+      const urls = [
+        apiUrl('/mediciones-profundidad/maquinas-inspeccionables'),
+        apiUrl('/trabajadores'),
+        apiUrl('/tecnicos'),
+      ];
       const ress = await Promise.all(urls.map((u) => apiFetch(u)));
       const jsons = (await Promise.all(ress.map((r) => r.json()))) as ApiResponse<unknown[]>[];
-      const [mq, tr, te, ne] = jsons;
+      const [mq, tr, te] = jsons;
       if (mq.success && Array.isArray(mq.data)) setMaquinas(mq.data as typeof maquinas);
+      else setMaquinas([]);
       if (tr.success && Array.isArray(tr.data)) setTrabajadores(tr.data as typeof trabajadores);
       if (te.success && Array.isArray(te.data)) {
-        // Solo técnicos activos (estado_21 = true), mismo criterio que recepción/expediente
         const todos = te.data as typeof tecnicos;
         setTecnicos(todos.filter((t) => t.estado_21 !== false));
       }
-      if (ne.success && Array.isArray(ne.data)) setNeumaticos(ne.data as typeof neumaticos);
     } catch (err) {
       console.error(err);
       await showError('Error', 'No se pudieron cargar catálogos');
     } finally {
       setLoading(false);
+    }
+  }, []);
+
+  const loadSlots = useCallback(async (idMaq: string) => {
+    if (!idMaq) {
+      setSlots([]);
+      return;
+    }
+    setLoadingSlots(true);
+    try {
+      const res = await apiFetch(apiUrl(`/mediciones-profundidad/cubiertas-maquina/${idMaq}`));
+      const data = (await res.json()) as ApiResponse<{ slots: CubiertaSlot[] }>;
+      if (data.success && data.data?.slots) setSlots(data.data.slots);
+      else {
+        setSlots([]);
+        await showError('Cubiertas', data.error || 'No se pudo cargar el eje delantero');
+      }
+    } catch (err) {
+      console.error(err);
+      setSlots([]);
+      await showError('Error', 'Error al cargar cubiertas de la máquina');
+    } finally {
+      setLoadingSlots(false);
     }
   }, []);
 
@@ -219,6 +247,13 @@ const InspeccionNeumaticoView: React.FC = () => {
   }, [loadCatalogos, loadHistorial]);
 
   useEffect(() => {
+    setIdNeumatico('');
+    setIdPosicion('');
+    setCodigoLeido('');
+    void loadSlots(idMaquina);
+  }, [idMaquina, loadSlots]);
+
+  useEffect(() => {
     if (promedio == null) {
       setSemaforoProf(null);
       return;
@@ -230,7 +265,7 @@ const InspeccionNeumaticoView: React.FC = () => {
           const data = (await res.json()) as ApiResponse<{ semaforo: SemaforoInfo | null }>;
           if (data.success) setSemaforoProf(data.data?.semaforo ?? null);
         } catch {
-          /* ignore live eval errors */
+          /* ignore */
         }
       })();
     }, 280);
@@ -265,42 +300,24 @@ const InspeccionNeumaticoView: React.FC = () => {
     });
   };
 
+  const seleccionarSlot = (slot: CubiertaSlot) => {
+    if (!slot.ocupada || !slot.idneumatico_31) {
+      void showError('Sin cubierta', `La posición ${slot.codigo_73} no tiene neumático con N° Fuego montado`);
+      return;
+    }
+    setIdPosicion(String(slot.idposicion_73));
+    setIdNeumatico(String(slot.idneumatico_31));
+    setCodigoLeido(String(slot.cod_neumatico_31 || '').toUpperCase());
+  };
+
   const validarCabecera = (): string | null => {
     if (!idMaquina) return 'Seleccione máquina';
     if (!idConductor) return 'Seleccione conductor';
     if (!idTecnico) return 'Seleccione técnico';
-    if (!idNeumatico && !codigoLeido.trim()) return 'Seleccione neumático o ingrese código leído';
+    if (!idNeumatico || !idPosicion) return 'Seleccione una cubierta en la grilla del eje delantero';
     const kmNum = parseEnteroKm(km);
     if (kmNum == null || kmNum < 0) return 'Kilometraje inválido';
     return null;
-  };
-
-  const resolverCodigo = async () => {
-    const cod = codigoLeido.trim();
-    if (!cod) {
-      await showError('Código', 'Escriba el código leído por el dispositivo');
-      return;
-    }
-    try {
-      const res = await apiFetch(apiUrl(`/mediciones-profundidad/resolver-codigo/${encodeURIComponent(cod)}`));
-      const data = (await res.json()) as ApiResponse<{ idneumatico_102: number; cod_neumatico_leido_102: string }>;
-      if (!data.success || !data.data) {
-        await showError('No encontrado', data.error || 'El código no está en el padrón');
-        return;
-      }
-      setIdNeumatico(String(data.data.idneumatico_102));
-      setCodigoLeido(data.data.cod_neumatico_leido_102 || cod);
-      await showSuccess('OK', 'Neumático resuelto desde el padrón');
-    } catch (err) {
-      console.error(err);
-      await showError('Error', 'No se pudo resolver el código');
-    }
-  };
-
-  const onNeumaticoChange = (val: string) => {
-    setIdNeumatico(val);
-    const n = neumaticos.find((x) => String(x.id_neumatico_31) === val);
-    if (n && !codigoLeido.trim()) setCodigoLeido(n.cod_neumatico_31);
   };
 
   const guardarProfundidad = async () => {
@@ -318,9 +335,11 @@ const InspeccionNeumaticoView: React.FC = () => {
 
     setSavingProf(true);
     try {
-      const body: Record<string, unknown> = {
+      const body = {
         idmaquina_102: Number(idMaquina),
         km_maquina_102: parseEnteroKm(km),
+        idneumatico_102: Number(idNeumatico),
+        idposicion_102: Number(idPosicion),
         idconductor_102: Number(idConductor),
         idtecnico_102: Number(idTecnico),
         fecha_102: fecha,
@@ -334,7 +353,6 @@ const InspeccionNeumaticoView: React.FC = () => {
         surco5_102: cantidadSurcos >= 5 ? Number(surcos[4]) : null,
         cod_neumatico_leido_102: codigoLeido.trim() || null,
       };
-      if (idNeumatico) body.idneumatico_102 = Number(idNeumatico);
 
       const res = await apiFetch(apiUrl('/mediciones-profundidad'), {
         method: 'POST',
@@ -372,9 +390,11 @@ const InspeccionNeumaticoView: React.FC = () => {
 
     setSavingPres(true);
     try {
-      const body: Record<string, unknown> = {
+      const body = {
         idmaquina_103: Number(idMaquina),
         km_maquina_103: parseEnteroKm(km),
+        idneumatico_103: Number(idNeumatico),
+        idposicion_103: Number(idPosicion),
         idconductor_103: Number(idConductor),
         idtecnico_103: Number(idTecnico),
         fecha_103: fecha,
@@ -383,7 +403,6 @@ const InspeccionNeumaticoView: React.FC = () => {
         presion_103: psi,
         cod_neumatico_leido_103: codigoLeido.trim() || null,
       };
-      if (idNeumatico) body.idneumatico_103 = Number(idNeumatico);
 
       const res = await apiFetch(apiUrl('/mediciones-presion'), {
         method: 'POST',
@@ -427,8 +446,8 @@ const InspeccionNeumaticoView: React.FC = () => {
       </div>
 
       <p className="inspeccion-nota">
-        Plan A: dispositivo (Bluetooth). Plan B: origen Manual. Misma pantalla; el semáforo usa los rangos de
-        profundidad/presión.
+        Fase 1: solo tren delantero (L1/R1) con N° Fuego. Elija máquina → seleccione cubierta en la grilla → mida
+        profundidad y/o presión.
       </p>
 
       <div className="form-container">
@@ -444,8 +463,12 @@ const InspeccionNeumaticoView: React.FC = () => {
               placeholder="Patente o interno..."
               required
               uppercase
-              aria-label="Buscar o seleccionar máquina"
-              emptyMessage="Sin máquinas"
+              aria-label="Buscar máquina con cubiertas delanteras"
+              emptyMessage={
+                maquinas.length === 0
+                  ? 'No hay máquinas con N° Fuego en eje delantero'
+                  : 'Sin coincidencias'
+              }
             />
           </div>
           <div className="form-group">
@@ -458,7 +481,6 @@ const InspeccionNeumaticoView: React.FC = () => {
               placeholder="Apellido, nombre o RUT..."
               required
               uppercase
-              aria-label="Buscar o seleccionar conductor"
               emptyMessage="Sin conductores"
             />
           </div>
@@ -472,21 +494,7 @@ const InspeccionNeumaticoView: React.FC = () => {
               placeholder="Buscar técnico..."
               required
               uppercase
-              aria-label="Buscar o seleccionar técnico"
               emptyMessage="Sin técnicos"
-            />
-          </div>
-          <div className="form-group">
-            <label htmlFor="insp-neu">Neumático</label>
-            <SearchableSelect
-              id="insp-neu"
-              value={idNeumatico}
-              onChange={onNeumaticoChange}
-              options={neumaticoOptions}
-              placeholder="Código / marca..."
-              uppercase
-              aria-label="Buscar o seleccionar neumático"
-              emptyMessage="Sin neumáticos"
             />
           </div>
           <div className="form-group">
@@ -499,17 +507,6 @@ const InspeccionNeumaticoView: React.FC = () => {
               inputMode="numeric"
               aria-label="Kilometraje"
             />
-          </div>
-        </div>
-
-        <div className="inspeccion-cabecera-campos" style={{ marginTop: 12 }}>
-          <div className="form-group">
-            <label htmlFor="insp-fecha">Fecha *</label>
-            <input id="insp-fecha" type="date" className="form-input" value={fecha} onChange={(e) => setFecha(e.target.value)} />
-          </div>
-          <div className="form-group">
-            <label htmlFor="insp-hora">Hora *</label>
-            <input id="insp-hora" type="time" className="form-input" value={hora} onChange={(e) => setHora(e.target.value)} />
           </div>
           <div className="form-group">
             <label htmlFor="insp-origen">Origen lectura</label>
@@ -525,26 +522,72 @@ const InspeccionNeumaticoView: React.FC = () => {
           </div>
         </div>
 
-        <div className="inspeccion-codigo-row">
-          <div className="form-group" style={{ marginBottom: 0 }}>
-            <label htmlFor="insp-cod">Código leído (eco Bluetooth)</label>
+        <div className="inspeccion-cabecera-campos" style={{ marginTop: 12 }}>
+          <div className="form-group">
+            <label htmlFor="insp-fecha">Fecha *</label>
+            <input id="insp-fecha" type="date" className="form-input" value={fecha} onChange={(e) => setFecha(e.target.value)} />
+          </div>
+          <div className="form-group">
+            <label htmlFor="insp-hora">Hora *</label>
+            <input id="insp-hora" type="time" className="form-input" value={hora} onChange={(e) => setHora(e.target.value)} />
+          </div>
+          <div className="form-group">
+            <label htmlFor="insp-cod">Código (eco)</label>
             <input
               id="insp-cod"
               className="form-input inspeccion-uppercase"
               value={codigoLeido}
               onChange={(e) => setCodigoLeido(e.target.value.toUpperCase())}
-              placeholder="Ej. T26GY0123"
-              aria-describedby="insp-cod-help"
-              autoCapitalize="characters"
+              placeholder="Se completa al elegir la grilla"
+              readOnly={Boolean(idNeumatico)}
             />
-            <small id="insp-cod-help" className="inspeccion-nota">
-              SI VIENE DEL DISPOSITIVO, RESUÉLVELO CONTRA EL PADRÓN.
-            </small>
           </div>
-          <button type="button" className="btn btn-secondary" onClick={() => void resolverCodigo()}>
-            Resolver código
-          </button>
         </div>
+      </div>
+
+      <div className="form-container">
+        <h3 style={{ marginTop: 0 }}>Cubiertas — eje delantero</h3>
+        {!idMaquina ? (
+          <p className="inspeccion-nota">Seleccione una máquina para ver L1 / R1.</p>
+        ) : loadingSlots ? (
+          <p className="inspeccion-nota">Cargando posiciones…</p>
+        ) : (
+          <div className="inspeccion-slots" role="list" aria-label="Posiciones del tren delantero">
+            {slots.map((slot) => {
+              const selected = String(slot.idposicion_73) === idPosicion;
+              return (
+                <button
+                  key={slot.idposicion_73}
+                  type="button"
+                  role="listitem"
+                  className={`inspeccion-slot ${slot.ocupada ? 'ocupada' : 'vacia'} ${selected ? 'seleccionada' : ''}`}
+                  onClick={() => seleccionarSlot(slot)}
+                  disabled={!slot.ocupada}
+                  aria-pressed={selected}
+                >
+                  <span className="inspeccion-slot-pos">{slot.codigo_73}</span>
+                  <span className="inspeccion-slot-desc">{slot.descripcion_73}</span>
+                  {slot.ocupada ? (
+                    <>
+                      <span className="inspeccion-slot-cod">{slot.cod_neumatico_31}</span>
+                      <span className="inspeccion-slot-marca">
+                        {[slot.marca_32, slot.medida_31].filter(Boolean).join(' · ')}
+                      </span>
+                    </>
+                  ) : (
+                    <span className="inspeccion-slot-vacia">SIN CUBIERTA / SIN N° FUEGO</span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        )}
+        {slotSeleccionado?.ocupada && (
+          <p className="inspeccion-nota" style={{ marginTop: 12 }}>
+            Midiendo: <strong>{slotSeleccionado.codigo_73}</strong> — {slotSeleccionado.cod_neumatico_31}{' '}
+            {slotSeleccionado.marca_32 ? `(${slotSeleccionado.marca_32})` : ''}
+          </p>
+        )}
       </div>
 
       <div className="inspeccion-paneles">
@@ -574,13 +617,16 @@ const InspeccionNeumaticoView: React.FC = () => {
                   inputMode="decimal"
                   value={surcos[i]}
                   onChange={(e) => setSurcoAt(i, e.target.value)}
+                  disabled={!idNeumatico}
                 />
               </div>
             ))}
           </div>
 
           <div className="inspeccion-semaforo" aria-live="polite">
-            <span>Promedio: <strong>{promedio != null ? `${promedio} mm` : '—'}</strong></span>
+            <span>
+              Promedio: <strong>{promedio != null ? `${promedio} mm` : '—'}</strong>
+            </span>
             {semaforoProf ? (
               <span className={`inspeccion-semaforo-pill ${pillClass(semaforoProf.color)}`}>
                 {semaforoProf.color} · {semaforoProf.estado}
@@ -591,7 +637,12 @@ const InspeccionNeumaticoView: React.FC = () => {
           </div>
 
           <div className="inspeccion-acciones">
-            <button type="button" className="btn btn-primary" disabled={savingProf} onClick={() => void guardarProfundidad()}>
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={savingProf || !idNeumatico}
+              onClick={() => void guardarProfundidad()}
+            >
               {savingProf ? 'Guardando…' : 'Guardar profundidad'}
             </button>
           </div>
@@ -608,6 +659,7 @@ const InspeccionNeumaticoView: React.FC = () => {
               value={presion}
               onChange={(e) => setPresion(e.target.value)}
               placeholder="Ej. 110"
+              disabled={!idNeumatico}
             />
           </div>
 
@@ -622,7 +674,12 @@ const InspeccionNeumaticoView: React.FC = () => {
           </div>
 
           <div className="inspeccion-acciones">
-            <button type="button" className="btn btn-primary" disabled={savingPres} onClick={() => void guardarPresion()}>
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={savingPres || !idNeumatico}
+              onClick={() => void guardarPresion()}
+            >
               {savingPres ? 'Guardando…' : 'Guardar presión'}
             </button>
           </div>

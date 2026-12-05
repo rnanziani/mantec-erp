@@ -6,12 +6,16 @@ import {
   deleteMedicionProfundidad,
   evaluarProfundidad,
   resolverCodigoNeumatico,
+  getMaquinasInspeccionables,
+  getCubiertasMaquina,
 } from '../controllers/medicionProfundidadController.js';
 
 const router = Router();
 
 // Rutas fijas antes de /:id
 router.get('/evaluar', evaluarProfundidad);
+router.get('/maquinas-inspeccionables', getMaquinasInspeccionables);
+router.get('/cubiertas-maquina/:idMaquina', getCubiertasMaquina);
 router.get('/resolver-codigo/:codigo', resolverCodigoNeumatico);
 router.get('/', listMedicionesProfundidad);
 router.get('/:id', getMedicionProfundidadById);

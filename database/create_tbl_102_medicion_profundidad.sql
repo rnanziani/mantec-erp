@@ -8,6 +8,7 @@ CREATE TABLE IF NOT EXISTS public.tbl_102_medicion_profundidad (
   idmaquina_102 int4 NOT NULL,
   km_maquina_102 numeric(12, 1) DEFAULT 0 NOT NULL,
   idneumatico_102 int4 NOT NULL,
+  idposicion_102 int4 NULL,
   cod_neumatico_leido_102 varchar(40) NULL,
   payload_bluetooth_102 jsonb NULL,
   idconductor_102 int4 NOT NULL,
@@ -143,4 +144,10 @@ ALTER TABLE public.tbl_102_medicion_profundidad DROP CONSTRAINT IF EXISTS fk_tbl
 ALTER TABLE public.tbl_102_medicion_profundidad
   ADD CONSTRAINT fk_tbl_102_tecnico
   FOREIGN KEY (idtecnico_102) REFERENCES public.tbl_21_tecnico (id_tecnico_21)
+  ON DELETE RESTRICT ON UPDATE CASCADE;
+
+ALTER TABLE public.tbl_102_medicion_profundidad DROP CONSTRAINT IF EXISTS fk_tbl_102_posicion;
+ALTER TABLE public.tbl_102_medicion_profundidad
+  ADD CONSTRAINT fk_tbl_102_posicion
+  FOREIGN KEY (idposicion_102) REFERENCES public.tbl_73_posicion_neumatico (idposicion_73)
   ON DELETE RESTRICT ON UPDATE CASCADE;

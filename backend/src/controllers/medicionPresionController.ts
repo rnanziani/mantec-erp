@@ -9,6 +9,7 @@ const SELECT_BASE = `
     m.idmaquina_103,
     m.km_maquina_103,
     m.idneumatico_103,
+    m.idposicion_103,
     m.cod_neumatico_leido_103,
     m.payload_bluetooth_103,
     m.idconductor_103,
@@ -22,6 +23,7 @@ const SELECT_BASE = `
     mq.numinterno_11 AS maquina_numinterno,
     mq.ppu_11 AS maquina_ppu,
     n.cod_neumatico_31,
+    p.codigo_73 AS posicion_codigo,
     CONCAT(t.nombre_06, ' ', COALESCE(t.apaterno_06, ''), ' ', COALESCE(t.amaterno_06, '')) AS conductor_nombre,
     CONCAT(tec.nombres_21, ' ', COALESCE(tec.a_paterno_21, ''), ' ', COALESCE(tec.a_materno_21, '')) AS tecnico_nombre
   FROM tbl_103_medicion_presion m
@@ -29,12 +31,14 @@ const SELECT_BASE = `
   INNER JOIN tbl_31_neumatico n ON n.id_neumatico_31 = m.idneumatico_103
   INNER JOIN tbl_06_trabajador t ON t.idtrabajador_06 = m.idconductor_103
   INNER JOIN tbl_21_tecnico tec ON tec.id_tecnico_21 = m.idtecnico_103
+  LEFT JOIN tbl_73_posicion_neumatico p ON p.idposicion_73 = m.idposicion_103
 `;
 
 type CreateBody = {
   idmaquina_103: number;
   km_maquina_103?: number;
   idneumatico_103?: number;
+  idposicion_103?: number | null;
   cod_neumatico_leido_103?: string | null;
   payload_bluetooth_103?: unknown;
   idconductor_103: number;
@@ -228,21 +232,24 @@ export const createMedicionPresion = async (req: Request, res: Response): Promis
 
     const result = await pool.query(
       `INSERT INTO tbl_103_medicion_presion (
-         idmaquina_103, km_maquina_103, idneumatico_103,
+         idmaquina_103, km_maquina_103, idneumatico_103, idposicion_103,
          cod_neumatico_leido_103, payload_bluetooth_103,
          idconductor_103, idtecnico_103, fecha_103, hora_103,
          origen_103, presion_103
        ) VALUES (
-         $1,$2,$3,$4,$5::jsonb,$6,$7,
-         COALESCE($8::date, CURRENT_DATE),
-         COALESCE($9::time, CURRENT_TIME),
-         $10,$11
+         $1,$2,$3,$4,$5,$6::jsonb,$7,$8,
+         COALESCE($9::date, CURRENT_DATE),
+         COALESCE($10::time, CURRENT_TIME),
+         $11,$12
        )
        RETURNING idmedicion_103`,
       [
         Number(body.idmaquina_103),
         km,
         neu.id,
+        body.idposicion_103 != null && Number.isFinite(Number(body.idposicion_103))
+          ? Number(body.idposicion_103)
+          : null,
         neu.codigo,
         payload,
         Number(body.idconductor_103),

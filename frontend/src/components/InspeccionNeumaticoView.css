@@ -191,3 +191,70 @@
   font-size: 0.9rem;
   margin: 0 0 16px;
 }
+
+.inspeccion-slots {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+@media (min-width: 700px) {
+  .inspeccion-slots {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.inspeccion-slot {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: left;
+  min-width: 0;
+  padding: 14px 16px;
+  border-radius: 8px;
+  border: 2px solid #ced4da;
+  background: #fff;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+}
+
+.inspeccion-slot:disabled {
+  cursor: not-allowed;
+  opacity: 0.75;
+}
+
+.inspeccion-slot.ocupada:hover:not(:disabled) {
+  border-color: #0d6efd;
+}
+
+.inspeccion-slot.seleccionada {
+  border-color: #0d6efd;
+  box-shadow: 0 0 0 3px rgba(13, 110, 253, 0.2);
+  background: #f0f7ff;
+}
+
+.inspeccion-slot.vacia {
+  background: #f8f9fa;
+  border-style: dashed;
+}
+
+.inspeccion-slot-pos {
+  font-weight: 700;
+  font-size: 1.1rem;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.inspeccion-slot-desc,
+.inspeccion-slot-marca,
+.inspeccion-slot-vacia {
+  font-size: 0.85rem;
+  color: #6c757d;
+  text-transform: uppercase;
+}
+
+.inspeccion-slot-cod {
+  font-weight: 600;
+  text-transform: uppercase;
+}

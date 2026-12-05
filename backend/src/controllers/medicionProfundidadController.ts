@@ -2,6 +2,10 @@ import { Request, Response } from 'express';
 import { pool } from '../db.js';
 import { ApiResponse } from '../types.js';
 import { evaluarProfundidadMm } from '../utils/semaforoNeumatico.js';
+import {
+  cubiertasDelanterasMaquina,
+  listMaquinasInspeccionables,
+} from '../utils/cubiertasMaquinaInspeccion.js';
 
 const SELECT_BASE = `
   SELECT
@@ -9,6 +13,7 @@ const SELECT_BASE = `
     m.idmaquina_102,
     m.km_maquina_102,
     m.idneumatico_102,
+    m.idposicion_102,
     m.cod_neumatico_leido_102,
     m.payload_bluetooth_102,
     m.idconductor_102,
@@ -28,6 +33,7 @@ const SELECT_BASE = `
     mq.numinterno_11 AS maquina_numinterno,
     mq.ppu_11 AS maquina_ppu,
     n.cod_neumatico_31,
+    p.codigo_73 AS posicion_codigo,
     CONCAT(t.nombre_06, ' ', COALESCE(t.apaterno_06, ''), ' ', COALESCE(t.amaterno_06, '')) AS conductor_nombre,
     CONCAT(tec.nombres_21, ' ', COALESCE(tec.a_paterno_21, ''), ' ', COALESCE(tec.a_materno_21, '')) AS tecnico_nombre
   FROM tbl_102_medicion_profundidad m
@@ -35,12 +41,14 @@ const SELECT_BASE = `
   INNER JOIN tbl_31_neumatico n ON n.id_neumatico_31 = m.idneumatico_102
   INNER JOIN tbl_06_trabajador t ON t.idtrabajador_06 = m.idconductor_102
   INNER JOIN tbl_21_tecnico tec ON tec.id_tecnico_21 = m.idtecnico_102
+  LEFT JOIN tbl_73_posicion_neumatico p ON p.idposicion_73 = m.idposicion_102
 `;
 
 type CreateBody = {
   idmaquina_102: number;
   km_maquina_102?: number;
   idneumatico_102?: number;
+  idposicion_102?: number | null;
   cod_neumatico_leido_102?: string | null;
   payload_bluetooth_102?: unknown;
   idconductor_102: number;
@@ -167,6 +175,50 @@ export const listMedicionesProfundidad = async (req: Request, res: Response): Pr
     res.status(500).json({
       success: false,
       error: 'Error al listar mediciones de profundidad',
+      message: error instanceof Error ? error.message : 'Error desconocido',
+    });
+  }
+};
+
+/** GET /maquinas-inspeccionables — con cubierta de fuego en tren delantero */
+export const getMaquinasInspeccionables = async (_req: Request, res: Response): Promise<void> => {
+  try {
+    const data = await listMaquinasInspeccionables();
+    res.json({ success: true, data, count: data.length });
+  } catch (error) {
+    console.error('Error al listar máquinas inspeccionables:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Error al listar máquinas para inspección',
+      message: error instanceof Error ? error.message : 'Error desconocido',
+    });
+  }
+};
+
+/** GET /cubiertas-maquina/:idMaquina — slots L1/R1 (+ ocupación) */
+export const getCubiertasMaquina = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const idMaquina = Number(req.params.idMaquina);
+    if (!Number.isFinite(idMaquina) || idMaquina <= 0) {
+      res.status(400).json({ success: false, error: 'idMaquina inválido' });
+      return;
+    }
+    const data = await cubiertasDelanterasMaquina(idMaquina);
+    res.json({
+      success: true,
+      data: {
+        idmaquina: idMaquina,
+        eje: 'delantero',
+        slots: data,
+        ocupadas: data.filter((s) => s.ocupada).length,
+        capacidad: data.length,
+      },
+    });
+  } catch (error) {
+    console.error('Error al listar cubiertas de máquina:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Error al obtener cubiertas de la máquina',
       message: error instanceof Error ? error.message : 'Error desconocido',
     });
   }
@@ -300,24 +352,30 @@ export const createMedicionProfundidad = async (req: Request, res: Response): Pr
           ? body.payload_bluetooth_102
           : JSON.stringify(body.payload_bluetooth_102);
 
+    const idPos =
+      body.idposicion_102 != null && Number.isFinite(Number(body.idposicion_102))
+        ? Number(body.idposicion_102)
+        : null;
+
     const result = await pool.query(
       `INSERT INTO tbl_102_medicion_profundidad (
-         idmaquina_102, km_maquina_102, idneumatico_102,
+         idmaquina_102, km_maquina_102, idneumatico_102, idposicion_102,
          cod_neumatico_leido_102, payload_bluetooth_102,
          idconductor_102, idtecnico_102, fecha_102, hora_102,
          origen_102, cantidad_surcos_102,
          surco1_102, surco2_102, surco3_102, surco4_102, surco5_102
        ) VALUES (
-         $1,$2,$3,$4,$5::jsonb,$6,$7,
-         COALESCE($8::date, CURRENT_DATE),
-         COALESCE($9::time, CURRENT_TIME),
-         $10,$11,$12,$13,$14,$15,$16
+         $1,$2,$3,$4,$5,$6::jsonb,$7,$8,
+         COALESCE($9::date, CURRENT_DATE),
+         COALESCE($10::time, CURRENT_TIME),
+         $11,$12,$13,$14,$15,$16,$17
        )
        RETURNING idmedicion_102`,
       [
         Number(body.idmaquina_102),
         km,
         neu.id,
+        idPos,
         neu.codigo,
         payload,
         Number(body.idconductor_102),
