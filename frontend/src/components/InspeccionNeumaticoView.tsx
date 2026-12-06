@@ -634,6 +634,11 @@ const InspeccionNeumaticoView: React.FC = () => {
       <div className="inspeccion-paneles">
         <section className="inspeccion-panel" aria-labelledby="insp-prof-title">
           <h3 id="insp-prof-title">Profundidad (mm)</h3>
+          {!idNeumatico && (
+            <p className="inspeccion-nota" role="status">
+              Primero elija máquina y toque una posición ocupada (P1/P2) en la grilla. Ahí se habilitan los surcos.
+            </p>
+          )}
           <div className="form-group">
             <label htmlFor="insp-nsurcos">Cantidad de surcos</label>
             <select
@@ -641,6 +646,7 @@ const InspeccionNeumaticoView: React.FC = () => {
               className="form-input"
               value={cantidadSurcos}
               onChange={(e) => setCantidadSurcos(Number(e.target.value) as 3 | 4 | 5)}
+              disabled={!idNeumatico}
             >
               <option value={3}>3</option>
               <option value={4}>4</option>
@@ -691,6 +697,11 @@ const InspeccionNeumaticoView: React.FC = () => {
 
         <section className="inspeccion-panel" aria-labelledby="insp-pres-title">
           <h3 id="insp-pres-title">Presión (PSI)</h3>
+          {!idNeumatico && (
+            <p className="inspeccion-nota" role="status">
+              Seleccione una cubierta en la grilla para medir presión.
+            </p>
+          )}
           <div className="form-group">
             <label htmlFor="insp-psi">Presión medida</label>
             <input
@@ -751,13 +762,20 @@ const InspeccionNeumaticoView: React.FC = () => {
               ) : (
                 historial.map((h) => (
                   <tr key={`${h.tipo}-${h.id}`}>
-                    <td>{h.tipo === 'profundidad' ? 'Profundidad' : 'Presión'}</td>
+                    <td>
+                      <span
+                        className={`inspeccion-tipo-pill ${h.tipo}`}
+                        title={h.tipo === 'profundidad' ? 'Profundidad (mm)' : 'Presión (PSI)'}
+                      >
+                        {h.tipo === 'profundidad' ? 'PROF' : 'PSI'}
+                      </span>
+                    </td>
                     <td>{h.fecha}</td>
                     <td>{h.hora}</td>
                     <td>{h.maquina}</td>
                     <td>{h.codigo}</td>
                     <td>{h.origen}</td>
-                    <td>{h.valor}</td>
+                    <td className="inspeccion-historial-valor">{h.valor}</td>
                     <td>
                       {h.semaforo ? (
                         <span className={`inspeccion-semaforo-pill ${pillClass(h.semaforo.color)}`}>
