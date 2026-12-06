@@ -446,7 +446,7 @@ const InspeccionNeumaticoView: React.FC = () => {
       </div>
 
       <p className="inspeccion-nota">
-        Fase 1: solo tren delantero (L1/R1) con N° Fuego. Elija máquina → seleccione cubierta en la grilla → mida
+        Fase 1: solo tren delantero (P1/P2 o L1/R1) con N° Fuego. Elija máquina → seleccione cubierta en la grilla → mida
         profundidad y/o presión.
       </p>
 
@@ -548,7 +548,7 @@ const InspeccionNeumaticoView: React.FC = () => {
       <div className="form-container">
         <h3 style={{ marginTop: 0 }}>Cubiertas — eje delantero</h3>
         {!idMaquina ? (
-          <p className="inspeccion-nota">Seleccione una máquina para ver L1 / R1.</p>
+          <p className="inspeccion-nota">Seleccione una máquina para ver el eje delantero (P1/P2 o L1/R1).</p>
         ) : loadingSlots ? (
           <p className="inspeccion-nota">Cargando posiciones…</p>
         ) : (

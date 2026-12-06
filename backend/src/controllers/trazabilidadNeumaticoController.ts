@@ -253,11 +253,13 @@ async function ocupacionMaquina(
 }
 
 async function idsTrenDelantero(): Promise<Set<number>> {
-  const pos = await pool.query<{ idposicion_73: number; codigo_73: string }>(
-    `SELECT idposicion_73, codigo_73 FROM tbl_73_posicion_neumatico`
+  const pos = await pool.query<{ idposicion_73: number; codigo_73: string; numero_73: number | null }>(
+    `SELECT idposicion_73, codigo_73, numero_73 FROM tbl_73_posicion_neumatico`
   );
   return new Set(
-    pos.rows.filter((r) => esTrenDelantero(r.codigo_73)).map((r) => Number(r.idposicion_73))
+    pos.rows
+      .filter((r) => esTrenDelantero(r.codigo_73, r.numero_73))
+      .map((r) => Number(r.idposicion_73))
   );
 }
 

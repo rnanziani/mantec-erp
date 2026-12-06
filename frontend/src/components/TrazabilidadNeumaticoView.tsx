@@ -242,7 +242,12 @@ const TrazabilidadNeumaticoView: React.FC = () => {
   const idsNeuOcupados = useMemo(() => new Set(ocupacion.neumaticos), [ocupacion.neumaticos]);
   const idsPosOcupadas = useMemo(() => new Set(ocupacion.posiciones), [ocupacion.posiciones]);
   const idsPosDelanteras = useMemo(
-    () => new Set(posiciones.filter((p) => esTrenDelantero(p.codigo_73)).map((p) => p.idposicion_73)),
+    () =>
+      new Set(
+        posiciones
+          .filter((p) => esTrenDelantero(p.codigo_73, p.numero_73))
+          .map((p) => p.idposicion_73)
+      ),
     [posiciones]
   );
   const countTrenDelantero =

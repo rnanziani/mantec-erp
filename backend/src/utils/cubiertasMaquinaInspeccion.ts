@@ -115,7 +115,8 @@ export async function cubiertasDelanterasMaquina(idMaquina: number): Promise<Cub
       ORDER BY COALESCE(numero_73, orden_73), codigo_73`
   );
 
-  const delanteras = pos.rows.filter((p) => esTrenDelantero(p.codigo_73));
+  // P1/P2 (acta), L1/R1 (plano) o numero_73 1..2
+  const delanteras = pos.rows.filter((p) => esTrenDelantero(p.codigo_73, p.numero_73));
   const montados = await montadosEnMaquina(idMaquina);
   const byPos = new Map(montados.map((m) => [Number(m.idposicion_73), m]));
 
@@ -158,6 +159,7 @@ export async function listMaquinasInspeccionables(): Promise<MaquinaInspeccionab
     idmaq: number;
     idpos: number;
     codigo_73: string;
+    numero_73: number | null;
     numinterno_11: string | null;
     ppu_11: string | null;
   }>(
@@ -165,6 +167,7 @@ export async function listMaquinasInspeccionables(): Promise<MaquinaInspeccionab
      SELECT ult.idmaq,
             ult.idpos,
             p.codigo_73,
+            p.numero_73,
             mq.numinterno_11,
             mq.ppu_11
        FROM ult
@@ -178,7 +181,7 @@ export async function listMaquinasInspeccionables(): Promise<MaquinaInspeccionab
 
   const map = new Map<number, MaquinaInspeccionable>();
   for (const row of result.rows) {
-    if (!esTrenDelantero(row.codigo_73)) continue;
+    if (!esTrenDelantero(row.codigo_73, row.numero_73)) continue;
     const id = Number(row.idmaq);
     const prev = map.get(id);
     if (prev) {
