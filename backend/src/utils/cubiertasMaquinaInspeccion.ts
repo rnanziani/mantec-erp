@@ -22,6 +22,13 @@ export type MaquinaInspeccionable = {
   cubiertas_delanteras: number;
 };
 
+export type KmAnteriorMaquina = {
+  km: number;
+  fecha: string | null;
+  hora: string | null;
+  fuente: 'acta' | 'profundidad' | 'presion';
+};
+
 const CTE_ULTIMO_EVENTO = `
 WITH ev AS (
   SELECT d.idneumatico_77 AS idneu,
@@ -98,6 +105,68 @@ async function montadosEnMaquina(idMaquina: number) {
     [idMaquina]
   );
   return result.rows;
+}
+
+/**
+ * Último odómetro conocido de la máquina: el más reciente entre
+ * actas de trazabilidad (76) e inspecciones (102/103).
+ * Sirve de referencia en pantalla; no autocompleta el km nuevo.
+ */
+export async function ultimoKmMaquina(idMaquina: number): Promise<KmAnteriorMaquina | null> {
+  const result = await pool.query<{
+    km: string | number;
+    fecha: string | Date | null;
+    hora: string | null;
+    fuente: 'acta' | 'profundidad' | 'presion';
+  }>(
+    `SELECT km, fecha, hora, fuente
+       FROM (
+         SELECT km_maquina_76 AS km,
+                fecha_76 AS fecha,
+                hora_76::text AS hora,
+                'acta'::text AS fuente,
+                (fecha_76 + COALESCE(hora_76, time '00:00')) AS ts
+           FROM tbl_76_m_trazabilidad_neumatico
+          WHERE idmaquina_76 = $1
+         UNION ALL
+         SELECT km_maquina_102,
+                fecha_102,
+                hora_102::text,
+                'profundidad',
+                (fecha_102 + COALESCE(hora_102, time '00:00'))
+           FROM tbl_102_medicion_profundidad
+          WHERE idmaquina_102 = $1
+         UNION ALL
+         SELECT km_maquina_103,
+                fecha_103,
+                hora_103::text,
+                'presion',
+                (fecha_103 + COALESCE(hora_103, time '00:00'))
+           FROM tbl_103_medicion_presion
+          WHERE idmaquina_103 = $1
+       ) u
+      ORDER BY ts DESC NULLS LAST
+      LIMIT 1`,
+    [idMaquina]
+  );
+
+  const row = result.rows[0];
+  if (!row) return null;
+  const km = Number(row.km);
+  if (!Number.isFinite(km) || km < 0) return null;
+
+  let fecha: string | null = null;
+  if (row.fecha != null) {
+    if (row.fecha instanceof Date) fecha = row.fecha.toISOString().slice(0, 10);
+    else fecha = String(row.fecha).slice(0, 10);
+  }
+
+  return {
+    km,
+    fecha,
+    hora: row.hora ? String(row.hora).slice(0, 8) : null,
+    fuente: row.fuente,
+  };
 }
 
 /** Slots del tren delantero (+ ocupación) para una máquina. Fase 1: solo eje 1. */

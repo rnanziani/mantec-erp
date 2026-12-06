@@ -36,6 +36,13 @@ type CubiertaSlot = {
   estado_33: string | null;
 };
 
+type KmAnterior = {
+  km: number;
+  fecha: string | null;
+  hora: string | null;
+  fuente: 'acta' | 'profundidad' | 'presion';
+};
+
 type HistRow = {
   tipo: 'profundidad' | 'presion';
   id: number;
@@ -52,6 +59,12 @@ function pillClass(color?: string): string {
   const c = (color || '').toLowerCase();
   if (c === 'verde' || c === 'amarillo' || c === 'rojo') return c;
   return 'neutro';
+}
+
+function etiquetaFuenteKm(fuente: KmAnterior['fuente']): string {
+  if (fuente === 'acta') return 'ACTA';
+  if (fuente === 'profundidad') return 'PROFUNDIDAD';
+  return 'PRESIÓN';
 }
 
 function promedioSurcos(vals: Array<string | number>, n: number): number | null {
@@ -97,6 +110,7 @@ const InspeccionNeumaticoView: React.FC = () => {
   const [idPosicion, setIdPosicion] = useState('');
   const [codigoLeido, setCodigoLeido] = useState('');
   const [km, setKm] = useState('0');
+  const [kmAnterior, setKmAnterior] = useState<KmAnterior | null>(null);
   const [fecha, setFecha] = useState(new Date().toISOString().slice(0, 10));
   const [hora, setHora] = useState(new Date().toTimeString().slice(0, 5));
   const [origen, setOrigen] = useState<Origen>('manual');
@@ -173,20 +187,28 @@ const InspeccionNeumaticoView: React.FC = () => {
   const loadSlots = useCallback(async (idMaq: string) => {
     if (!idMaq) {
       setSlots([]);
+      setKmAnterior(null);
       return;
     }
     setLoadingSlots(true);
     try {
       const res = await apiFetch(apiUrl(`/mediciones-profundidad/cubiertas-maquina/${idMaq}`));
-      const data = (await res.json()) as ApiResponse<{ slots: CubiertaSlot[] }>;
-      if (data.success && data.data?.slots) setSlots(data.data.slots);
-      else {
+      const data = (await res.json()) as ApiResponse<{
+        slots: CubiertaSlot[];
+        km_anterior?: KmAnterior | null;
+      }>;
+      if (data.success && data.data?.slots) {
+        setSlots(data.data.slots);
+        setKmAnterior(data.data.km_anterior ?? null);
+      } else {
         setSlots([]);
+        setKmAnterior(null);
         await showError('Cubiertas', data.error || 'No se pudo cargar el eje delantero');
       }
     } catch (err) {
       console.error(err);
       setSlots([]);
+      setKmAnterior(null);
       await showError('Error', 'Error al cargar cubiertas de la máquina');
     } finally {
       setLoadingSlots(false);
@@ -506,7 +528,26 @@ const InspeccionNeumaticoView: React.FC = () => {
               onChange={(e) => setKm(formatEnteroKm(e.target.value))}
               inputMode="numeric"
               aria-label="Kilometraje"
+              aria-describedby={kmAnterior ? 'insp-km-anterior' : undefined}
             />
+            {idMaquina && (
+              <p id="insp-km-anterior" className="inspeccion-km-anterior" role="status">
+                {kmAnterior ? (
+                  <>
+                    Km anterior:{' '}
+                    <strong>{formatEnteroKm(kmAnterior.km)}</strong>
+                    {' · '}
+                    {etiquetaFuenteKm(kmAnterior.fuente)}
+                    {kmAnterior.fecha ? ` ${kmAnterior.fecha}` : ''}
+                    {kmAnterior.hora ? ` ${String(kmAnterior.hora).slice(0, 5)}` : ''}
+                  </>
+                ) : loadingSlots ? (
+                  'Buscando km anterior…'
+                ) : (
+                  'Sin km anterior registrado para esta máquina'
+                )}
+              </p>
+            )}
           </div>
           <div className="form-group">
             <label htmlFor="insp-origen">Origen lectura</label>

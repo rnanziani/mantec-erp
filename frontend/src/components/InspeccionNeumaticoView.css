@@ -23,6 +23,19 @@
   min-width: 0;
 }
 
+.inspeccion-km-anterior {
+  margin: 6px 0 0;
+  font-size: 0.85rem;
+  line-height: 1.35;
+  color: #495057;
+  word-break: break-word;
+}
+
+.inspeccion-km-anterior strong {
+  color: #1a365d;
+  font-variant-numeric: tabular-nums;
+}
+
 .inspeccion-cabecera-campos .searchable-select,
 .inspeccion-cabecera-campos input,
 .inspeccion-cabecera-campos select {

@@ -5,6 +5,7 @@ import { evaluarProfundidadMm } from '../utils/semaforoNeumatico.js';
 import {
   cubiertasDelanterasMaquina,
   listMaquinasInspeccionables,
+  ultimoKmMaquina,
 } from '../utils/cubiertasMaquinaInspeccion.js';
 
 const SELECT_BASE = `
@@ -203,15 +204,19 @@ export const getCubiertasMaquina = async (req: Request, res: Response): Promise<
       res.status(400).json({ success: false, error: 'idMaquina inválido' });
       return;
     }
-    const data = await cubiertasDelanterasMaquina(idMaquina);
+    const [slots, kmAnterior] = await Promise.all([
+      cubiertasDelanterasMaquina(idMaquina),
+      ultimoKmMaquina(idMaquina),
+    ]);
     res.json({
       success: true,
       data: {
         idmaquina: idMaquina,
         eje: 'delantero',
-        slots: data,
-        ocupadas: data.filter((s) => s.ocupada).length,
-        capacidad: data.length,
+        slots,
+        ocupadas: slots.filter((s) => s.ocupada).length,
+        capacidad: slots.length,
+        km_anterior: kmAnterior,
       },
     });
   } catch (error) {
