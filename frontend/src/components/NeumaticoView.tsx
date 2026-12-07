@@ -28,6 +28,7 @@ interface Neumatico {
   codigo_proveedor_31?: string | null;
   modelo_31?: string | null;
   medida_31?: string | null;
+  precio_compra_31?: number | string | null;
   marca_32?: string;
   diametro_32?: number;
   estado_33?: string;
@@ -47,6 +48,7 @@ interface FilaExcel {
   marcaExcel: string;
   modelo: string;
   medida: string;
+  precio: string;
   idMarca: number;
   error: string;
 }
@@ -82,11 +84,25 @@ function campoDeClave(k: string): keyof Omit<FilaExcel, 'idMarca' | 'error'> | n
   if (k.includes('marca')) return 'marcaExcel';
   if (k.includes('modelo')) return 'modelo';
   if (k.includes('medida')) return 'medida';
+  if (k.includes('precio') || k.includes('costo') || k === 'valor') return 'precio';
   if (k.includes('codigo') || k === 'sku' || k === 'cod') {
     if (k.includes('fuego') || k.includes('neumatico')) return 'fuego';
     return 'codigo';
   }
   return null;
+}
+
+function parsePrecioExcel(raw: unknown): number | null | false {
+  const cleaned = String(raw ?? '')
+    .trim()
+    .replace(/[^\d.,]/g, '');
+  if (!cleaned) return null;
+  let numStr = cleaned;
+  if (/^\d{1,3}(\.\d{3})+$/.test(cleaned)) numStr = cleaned.replace(/\./g, '');
+  else if (cleaned.includes(',')) numStr = cleaned.replace(/\./g, '').replace(',', '.');
+  const n = Number(numStr);
+  if (!Number.isFinite(n) || n < 0) return false;
+  return Math.round(n * 100) / 100;
 }
 
 /** Ancho del Excel: 315/80 R22.5 → 315. Distingue AUSTONE 295 de AUSTONE 315. */
@@ -168,6 +184,7 @@ const NeumaticoView: React.FC = () => {
   const [codigoProveedor, setCodigoProveedor] = useState<string>('');
   const [modelo, setModelo] = useState<string>('');
   const [medida, setMedida] = useState<string>('');
+  const [precioCompra, setPrecioCompra] = useState<string>('');
   const [fechaIngreso, setFechaIngreso] = useState<string>(fechaChileHoy());
   const [observaciones, setObservaciones] = useState<string>('');
   const [editingId, setEditingId] = useState<number | null>(null);
@@ -290,16 +307,39 @@ const NeumaticoView: React.FC = () => {
   const marcaElegida = marcas.find((m) => String(m.id_marca_32) === selectedMarca);
   const prefijoTsn = prefijoTsnDeMarca(marcaElegida?.marca_32);
 
-  const payloadUno = () => ({
-    id_marca_31: Number(selectedMarca),
-    fecha_ingreso_31: fechaIngreso || undefined,
-    observaciones_31: observaciones.trim() || undefined,
-    cod_neumatico_31: sinNumero ? undefined : nFuego.trim() || undefined,
-    codigo_proveedor_31: codigoProveedor.trim() || undefined,
-    modelo_31: modelo.trim() || undefined,
-    medida_31: medida.trim() || undefined,
-    sin_numero: !editingId && sinNumero ? true : undefined,
-  });
+  /** Vacío → null; 450.000 / 450000,50 → número; inválido → false. */
+  const parsePrecioForm = (): number | null | false => {
+    const cleaned = precioCompra.trim().replace(/[^\d.,]/g, '');
+    if (!cleaned) return null;
+    let numStr = cleaned;
+    if (/^\d{1,3}(\.\d{3})+$/.test(cleaned)) numStr = cleaned.replace(/\./g, '');
+    else if (cleaned.includes(',')) numStr = cleaned.replace(/\./g, '').replace(',', '.');
+    const n = Number(numStr);
+    if (!Number.isFinite(n) || n < 0) return false;
+    return Math.round(n * 100) / 100;
+  };
+
+  const formatPrecio = (v: number | string | null | undefined): string => {
+    if (v == null || v === '') return '—';
+    const n = Number(v);
+    if (!Number.isFinite(n)) return '—';
+    return n.toLocaleString('es-CL', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+  };
+
+  const payloadUno = () => {
+    const precio = parsePrecioForm();
+    return {
+      id_marca_31: Number(selectedMarca),
+      fecha_ingreso_31: fechaIngreso || undefined,
+      observaciones_31: observaciones.trim() || undefined,
+      cod_neumatico_31: sinNumero ? undefined : nFuego.trim() || undefined,
+      codigo_proveedor_31: codigoProveedor.trim() || undefined,
+      modelo_31: modelo.trim() || undefined,
+      medida_31: medida.trim() || undefined,
+      precio_compra_31: precio === false ? undefined : precio,
+      sin_numero: !editingId && sinNumero ? true : undefined,
+    };
+  };
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -324,6 +364,10 @@ const NeumaticoView: React.FC = () => {
         'N° Fuego',
         'Fábrica: T261, T2612. Sin número: TSNAU1, TSNGY1, TSNMI1, TSNJI1'
       );
+      return;
+    }
+    if (parsePrecioForm() === false) {
+      await showError('Precio', 'Ingrese un precio válido (≥ 0) o déjelo vacío');
       return;
     }
     try {
@@ -373,15 +417,19 @@ const NeumaticoView: React.FC = () => {
     try {
       setError('');
       setSaving(true);
-      const items = filasExcel.map((f) => ({
-        id_marca_31: f.idMarca,
-        cod_neumatico_31: f.fuego,
-        codigo_proveedor_31: f.codigo || undefined,
-        modelo_31: f.modelo || undefined,
-        medida_31: f.medida || undefined,
-        fecha_ingreso_31: fechaIngreso || undefined,
-        observaciones_31: observaciones.trim() || undefined,
-      }));
+      const items = filasExcel.map((f) => {
+        const precio = parsePrecioExcel(f.precio);
+        return {
+          id_marca_31: f.idMarca,
+          cod_neumatico_31: f.fuego,
+          codigo_proveedor_31: f.codigo || undefined,
+          modelo_31: f.modelo || undefined,
+          medida_31: f.medida || undefined,
+          precio_compra_31: precio === false ? null : precio,
+          fecha_ingreso_31: fechaIngreso || undefined,
+          observaciones_31: observaciones.trim() || undefined,
+        };
+      });
       const response = await fetch(`${API_URL}/lote`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -407,6 +455,10 @@ const NeumaticoView: React.FC = () => {
   const handleUpdate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedMarca || editingId === null) return;
+    if (parsePrecioForm() === false) {
+      await showError('Precio', 'Ingrese un precio válido (≥ 0) o déjelo vacío');
+      return;
+    }
     try {
       setError('');
       setSaving(true);
@@ -466,6 +518,11 @@ const NeumaticoView: React.FC = () => {
     setCodigoProveedor(n.codigo_proveedor_31 || '');
     setModelo(n.modelo_31 || '');
     setMedida(n.medida_31 || '');
+    setPrecioCompra(
+      n.precio_compra_31 != null && n.precio_compra_31 !== ''
+        ? String(Number(n.precio_compra_31))
+        : ''
+    );
     setFechaIngreso(n.fecha_ingreso_31 ? String(n.fecha_ingreso_31).slice(0, 10) : fechaChileHoy());
     setObservaciones(n.observaciones_31 || '');
     setSinNumero(permiteRepetirPosicion(n));
@@ -483,6 +540,7 @@ const NeumaticoView: React.FC = () => {
     setCodigoProveedor('');
     setModelo('');
     setMedida('');
+    setPrecioCompra('');
     setFechaIngreso(fechaChileHoy());
     setObservaciones('');
     setEditingId(null);
@@ -531,11 +589,19 @@ const NeumaticoView: React.FC = () => {
     const vistos = new Set<string>();
     const filas: FilaExcel[] = [];
     for (const row of raw) {
-      const leido: Record<string, string> = { fuego: '', codigo: '', marcaExcel: '', modelo: '', medida: '' };
+      const leido: Record<string, string> = {
+        fuego: '',
+        codigo: '',
+        marcaExcel: '',
+        modelo: '',
+        medida: '',
+        precio: '',
+      };
       for (const [h, val] of Object.entries(row)) {
         const campo = mapCampos.get(h) || campoDeClave(claveCol(h));
         if (!campo) continue;
-        leido[campo] = String(val ?? '').trim().toUpperCase();
+        const texto = String(val ?? '').trim();
+        leido[campo] = campo === 'precio' ? texto : texto.toUpperCase();
       }
       if (!leido.fuego && !leido.marcaExcel && !leido.codigo) continue;
 
@@ -551,6 +617,9 @@ const NeumaticoView: React.FC = () => {
       if (!errorFila && !marca) {
         errorFila = `Excel: ${leido.marcaExcel}. Catálogo: ${nombresCatalogo}`;
       }
+      if (!errorFila && parsePrecioExcel(leido.precio) === false) {
+        errorFila = 'Precio inválido (≥ 0 o vacío)';
+      }
 
       filas.push({
         fuego: leido.fuego,
@@ -558,6 +627,7 @@ const NeumaticoView: React.FC = () => {
         marcaExcel: leido.marcaExcel,
         modelo: leido.modelo,
         medida: leido.medida,
+        precio: leido.precio,
         idMarca: marca?.id_marca_32 || 0,
         error: errorFila,
       });
@@ -565,7 +635,10 @@ const NeumaticoView: React.FC = () => {
     setFilasExcel(filas);
     setNombreArchivo(file.name);
     if (filas.length === 0) {
-      await showError('Excel', 'No se leyeron filas. Columnas: N° Fuego, Código, Marca, Modelo, Medida');
+      await showError(
+        'Excel',
+        'No se leyeron filas. Columnas: N° Fuego, Código, Marca, Modelo, Medida, Precio'
+      );
     }
   };
 
@@ -590,6 +663,7 @@ const NeumaticoView: React.FC = () => {
       Marca: n.marca_32 || '',
       Modelo: n.modelo_31 || '',
       Medida: n.medida_31 || '',
+      'Precio compra': n.precio_compra_31 != null ? Number(n.precio_compra_31) : '',
       'Código proveedor': n.codigo_proveedor_31 || '',
       'Fecha Ingreso': n.fecha_ingreso_31 ? String(n.fecha_ingreso_31).slice(0, 10) : '-',
       Observaciones: n.observaciones_31 || '',
@@ -748,6 +822,7 @@ const NeumaticoView: React.FC = () => {
                           <th scope="col">MARCA EXCEL</th>
                           <th scope="col">MODELO</th>
                           <th scope="col">MEDIDA</th>
+                          <th scope="col">PRECIO</th>
                           <th scope="col">CATÁLOGO</th>
                         </tr>
                       </thead>
@@ -759,6 +834,7 @@ const NeumaticoView: React.FC = () => {
                             <td>{f.marcaExcel || '—'}</td>
                             <td>{f.modelo || '—'}</td>
                             <td>{f.medida || '—'}</td>
+                            <td className="neumatico-precio">{f.precio || '—'}</td>
                             <td>
                               {f.error
                                 ? f.error
@@ -860,6 +936,21 @@ const NeumaticoView: React.FC = () => {
                   />
                 </div>
                 <div className="form-group">
+                  <label htmlFor="precioCompra">Precio compra</label>
+                  <input
+                    id="precioCompra"
+                    className="form-input"
+                    value={precioCompra}
+                    onChange={(e) => setPrecioCompra(e.target.value)}
+                    placeholder="450000"
+                    inputMode="decimal"
+                    aria-describedby="precio-hint"
+                  />
+                  <small id="precio-hint" className="form-hint">
+                    Opcional. Base para $/km (ej. 450000). Vacío = sin precio.
+                  </small>
+                </div>
+                <div className="form-group">
                   <label htmlFor="fechaIngreso">Fecha de Ingreso:</label>
                   <input
                     id="fechaIngreso"
@@ -940,6 +1031,9 @@ const NeumaticoView: React.FC = () => {
                   <th onClick={() => handleSort('medida_31')} className="sortable" scope="col">
                     MEDIDA
                   </th>
+                  <th onClick={() => handleSort('precio_compra_31')} className="sortable" scope="col">
+                    PRECIO
+                  </th>
                   <th onClick={() => handleSort('codigo_proveedor_31')} className="sortable" scope="col">
                     CÓD. PROV.
                   </th>
@@ -952,7 +1046,7 @@ const NeumaticoView: React.FC = () => {
               <tbody>
                 {currentItems.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="no-data">
+                    <td colSpan={9} className="no-data">
                       {searchTerm || filterMarca
                         ? '📋 No se encontraron neumáticos con los filtros aplicados'
                         : '📋 No hay neumáticos registrados'}
@@ -968,6 +1062,7 @@ const NeumaticoView: React.FC = () => {
                       <td className="marca-name">{n.marca_32}</td>
                       <td>{n.modelo_31 || '-'}</td>
                       <td>{n.medida_31 || '-'}</td>
+                      <td className="neumatico-precio">{formatPrecio(n.precio_compra_31)}</td>
                       <td>{n.codigo_proveedor_31 || '-'}</td>
                       <td>{n.fecha_ingreso_31 ? String(n.fecha_ingreso_31).slice(0, 10) : '-'}</td>
                       <td className="actions">

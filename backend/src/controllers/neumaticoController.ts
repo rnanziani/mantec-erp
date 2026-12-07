@@ -22,6 +22,7 @@ const SELECT_NEU = `SELECT
         n.codigo_proveedor_31,
         n.modelo_31,
         n.medida_31,
+        n.precio_compra_31,
         n.bloquea_ocupacion_31,
         m.marca_32,
         m.diametro_32,
@@ -32,7 +33,18 @@ const SELECT_NEU = `SELECT
 
 const RETURNING_NEU = `id_neumatico_31, cod_neumatico_31, id_marca_31, id_estado_31,
                  fecha_ingreso_31, observaciones_31, codigo_proveedor_31, modelo_31, medida_31,
-                 bloquea_ocupacion_31`;
+                 precio_compra_31, bloquea_ocupacion_31`;
+
+/** null = sin precio; undefined = no tocar en UPDATE. */
+function parsePrecioCompra(raw: unknown): number | null | undefined {
+  if (raw === undefined) return undefined;
+  if (raw === null || raw === '') return null;
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n < 0) {
+    throw new Error('precio_compra_31 inválido (use número ≥ 0 o vacío)');
+  }
+  return Math.round(n * 100) / 100;
+}
 
 function pgErr(error: unknown): { code?: string; message?: string; constraint?: string } {
   return error && typeof error === 'object'
@@ -72,6 +84,13 @@ function mensajePgNeumatico(error: unknown): { status: number; error: string; me
       status: 400,
       error: 'N° Fuego inválido',
       message: e.message || 'El código no cumple T261 ni TSNAU1 / TSNGY1 / TSNMI1 / TSNJI1',
+    };
+  }
+  if (e.code === '42703' && /precio_compra_31/i.test(e.message || '')) {
+    return {
+      status: 500,
+      error: 'Falta columna precio_compra_31',
+      message: 'En DBeaver ejecute database/alter_tbl_31_precio_compra.sql con Alt+X.',
     };
   }
   return null;
@@ -143,11 +162,23 @@ export const createNeumatico = async (req: Request, res: Response): Promise<void
       codigo_proveedor_31,
       modelo_31,
       medida_31,
+      precio_compra_31,
       sin_numero,
     }: CreateNeumaticoDTO = req.body;
 
     if (!id_marca_31) {
       res.status(400).json({ success: false, error: 'El ID de la marca es requerido' });
+      return;
+    }
+
+    let precio: number | null;
+    try {
+      precio = parsePrecioCompra(precio_compra_31) ?? null;
+    } catch (e) {
+      res.status(400).json({
+        success: false,
+        error: e instanceof Error ? e.message : 'precio_compra_31 inválido',
+      });
       return;
     }
 
@@ -168,9 +199,9 @@ export const createNeumatico = async (req: Request, res: Response): Promise<void
       `INSERT INTO tbl_31_neumatico (
           id_marca_31, fecha_ingreso_31, observaciones_31,
           cod_neumatico_31, codigo_proveedor_31, modelo_31, medida_31,
-          bloquea_ocupacion_31
+          precio_compra_31, bloquea_ocupacion_31
         )
-        VALUES ($1, COALESCE($2::date, CURRENT_DATE), $3, $4, $5, $6, $7, $8)
+        VALUES ($1, COALESCE($2::date, CURRENT_DATE), $3, $4, $5, $6, $7, $8, $9)
         RETURNING ${RETURNING_NEU}`,
       [
         id_marca_31,
@@ -180,6 +211,7 @@ export const createNeumatico = async (req: Request, res: Response): Promise<void
         textoMayus(codigo_proveedor_31),
         textoMayus(modelo_31),
         textoMayus(medida_31),
+        precio,
         sin_numero ? false : true,
       ]
     );
@@ -261,12 +293,25 @@ export const createNeumaticosLote = async (req: Request, res: Response): Promise
     await client.query('BEGIN');
     const creados: Neumatico[] = [];
     for (const row of normalizados) {
+      let precioLote: number | null = null;
+      try {
+        precioLote = parsePrecioCompra(row.precio_compra_31) ?? null;
+      } catch (e) {
+        await client.query('ROLLBACK');
+        res.status(400).json({
+          success: false,
+          error: `Fila ${row.fuego}: ${e instanceof Error ? e.message : 'precio inválido'}`,
+        });
+        return;
+      }
+
       const result = await client.query<Neumatico>(
         `INSERT INTO tbl_31_neumatico (
             id_marca_31, fecha_ingreso_31, observaciones_31,
-            cod_neumatico_31, codigo_proveedor_31, modelo_31, medida_31
+            cod_neumatico_31, codigo_proveedor_31, modelo_31, medida_31,
+            precio_compra_31
           )
-          VALUES ($1, COALESCE($2::date, CURRENT_DATE), $3, $4, $5, $6, $7)
+          VALUES ($1, COALESCE($2::date, CURRENT_DATE), $3, $4, $5, $6, $7, $8)
           RETURNING ${RETURNING_NEU}`,
         [
           row.id_marca_31,
@@ -276,6 +321,7 @@ export const createNeumaticosLote = async (req: Request, res: Response): Promise
           textoMayus(row.codigo_proveedor_31),
           textoMayus(row.modelo_31),
           textoMayus(row.medida_31),
+          precioLote,
         ]
       );
       creados.push(result.rows[0]);
@@ -327,6 +373,7 @@ export const updateNeumatico = async (req: Request, res: Response): Promise<void
       codigo_proveedor_31,
       modelo_31,
       medida_31,
+      precio_compra_31,
       bloquea_ocupacion_31,
     }: UpdateNeumaticoDTO = req.body;
 
@@ -338,6 +385,17 @@ export const updateNeumatico = async (req: Request, res: Response): Promise<void
       }
     }
 
+    let precio: number | null | undefined;
+    try {
+      precio = parsePrecioCompra(precio_compra_31);
+    } catch (e) {
+      res.status(400).json({
+        success: false,
+        error: e instanceof Error ? e.message : 'precio_compra_31 inválido',
+      });
+      return;
+    }
+
     const obsVal = observaciones_31 !== undefined ? observaciones_31?.trim() || null : undefined;
     const result = await pool.query<Neumatico>(
       `UPDATE tbl_31_neumatico SET
@@ -347,8 +405,9 @@ export const updateNeumatico = async (req: Request, res: Response): Promise<void
         codigo_proveedor_31 = COALESCE($4, codigo_proveedor_31),
         modelo_31 = COALESCE($5, modelo_31),
         medida_31 = COALESCE($6, medida_31),
-        bloquea_ocupacion_31 = COALESCE($7, bloquea_ocupacion_31)
-       WHERE id_neumatico_31 = $8
+        precio_compra_31 = CASE WHEN $7::boolean THEN $8 ELSE precio_compra_31 END,
+        bloquea_ocupacion_31 = COALESCE($9, bloquea_ocupacion_31)
+       WHERE id_neumatico_31 = $10
        RETURNING ${RETURNING_NEU}`,
       [
         id_marca_31 ?? null,
@@ -357,6 +416,8 @@ export const updateNeumatico = async (req: Request, res: Response): Promise<void
         codigo_proveedor_31 !== undefined ? textoMayus(codigo_proveedor_31) : null,
         modelo_31 !== undefined ? textoMayus(modelo_31) : null,
         medida_31 !== undefined ? textoMayus(medida_31) : null,
+        precio !== undefined,
+        precio ?? null,
         bloquea_ocupacion_31 === undefined ? null : bloquea_ocupacion_31,
         id,
       ]

@@ -173,6 +173,12 @@
   letter-spacing: 1px;
 }
 
+.neumatico-precio {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  text-align: right;
+}
+
 .marca-name {
   font-weight: 600;
   color: var(--mantec-blue);

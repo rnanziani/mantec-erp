@@ -481,6 +481,8 @@ export interface Neumatico {
   codigo_proveedor_31?: string | null;
   modelo_31?: string | null;
   medida_31?: string | null;
+  /** Costo de adquisición; base para reporte $/km. */
+  precio_compra_31?: number | string | null;
   marca_32?: string;
   diametro_32?: number;
   estado_33?: string;
@@ -496,17 +498,19 @@ export interface CreateNeumaticoDTO {
   codigo_proveedor_31?: string;
   modelo_31?: string;
   medida_31?: string;
+  precio_compra_31?: number | null;
   /** Flota sin N° Fuego: el trigger asigna TSNAU1, TSNGY1, TSNMI1 o TSNJI1. */
   sin_numero?: boolean;
 }
 
-/** Una fila del Excel del proveedor (N° Fuego, código, marca, modelo, medida). */
+/** Una fila del Excel del proveedor (N° Fuego, código, marca, modelo, medida, precio). */
 export interface CreateNeumaticoLoteItemDTO {
   id_marca_31: number;
   cod_neumatico_31: string;
   codigo_proveedor_31?: string;
   modelo_31?: string;
   medida_31?: string;
+  precio_compra_31?: number | null;
   fecha_ingreso_31?: string;
   observaciones_31?: string;
 }
@@ -522,6 +526,7 @@ export interface UpdateNeumaticoDTO {
   codigo_proveedor_31?: string;
   modelo_31?: string;
   medida_31?: string;
+  precio_compra_31?: number | null;
   bloquea_ocupacion_31?: boolean;
 }
 
