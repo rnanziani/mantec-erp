@@ -139,6 +139,17 @@
   line-height: 1.3;
 }
 
+/* Surcos/PSI en Bluetooth: visibles pero no editables a mano */
+.inspeccion-neumatico-view .inspeccion-surcos input.form-input:disabled,
+.inspeccion-neumatico-view .inspeccion-surcos input.form-input[readonly],
+.inspeccion-neumatico-view #insp-psi:disabled,
+.inspeccion-neumatico-view #insp-psi[readonly] {
+  background: #f1f5f9;
+  color: #1a365d;
+  cursor: default;
+  opacity: 1;
+}
+
 .inspeccion-bt-panel {
   margin-top: 16px;
   padding: 14px 16px;

@@ -435,6 +435,21 @@ const InspeccionNeumaticoView: React.FC = () => {
     return n;
   }, [surcos, cantidadSurcos]);
 
+  /** Bluetooth = solo receptor; Manual = teclado (papel). */
+  const lecturaSoloDispositivo = origen === 'bluetooth';
+  const inputsMedicionBloqueados = !idNeumatico || lecturaSoloDispositivo;
+
+  const cambiarOrigen = (nuevo: Origen) => {
+    if (nuevo === origen) return;
+    setOrigen(nuevo);
+    // No mezclar captura de radio con carga desde papel
+    setSurcos(['', '', '', '', '']);
+    setPresion('');
+    setLecturasPayload([]);
+    setSemaforoProf(null);
+    setSemaforoPres(null);
+  };
+
   const kmNumActual = useMemo(() => parseEnteroKm(km), [km]);
   const kmPiso = useMemo(() => {
     if (kmAnterior == null) return null;
@@ -708,11 +723,16 @@ const InspeccionNeumaticoView: React.FC = () => {
               id="insp-origen"
               className="form-input inspeccion-uppercase"
               value={origen}
-              onChange={(e) => setOrigen(e.target.value as Origen)}
+              onChange={(e) => cambiarOrigen(e.target.value as Origen)}
             >
               <option value="bluetooth">BLUETOOTH (DISPOSITIVO)</option>
               <option value="manual">MANUAL (PLAN B)</option>
             </select>
+            <p className="inspeccion-nota" style={{ marginTop: 6 }}>
+              {lecturaSoloDispositivo
+                ? 'Surcos y PSI solo por el medidor (teclado bloqueado).'
+                : 'Surcos y PSI editables para cargar desde papel.'}
+            </p>
           </div>
         </div>
 
@@ -811,7 +831,13 @@ const InspeccionNeumaticoView: React.FC = () => {
           <h3 id="insp-prof-title">Profundidad (mm)</h3>
           {!idNeumatico && (
             <p className="inspeccion-nota" role="status">
-              Primero elija máquina y toque una posición ocupada (P1/P2) en la grilla. Ahí se habilitan los surcos.
+              Primero elija máquina y toque una posición ocupada (P1/P2) en la grilla.
+            </p>
+          )}
+          {idNeumatico && lecturaSoloDispositivo && (
+            <p className="inspeccion-nota" role="status">
+              Lectura Bluetooth: los surcos se llenan solo con el Trans-Logik (T). Use Reiniciar / Desechar si falla una
+              medida.
             </p>
           )}
           <div className="form-group">
@@ -839,7 +865,9 @@ const InspeccionNeumaticoView: React.FC = () => {
                   inputMode="decimal"
                   value={surcos[i]}
                   onChange={(e) => setSurcoAt(i, e.target.value)}
-                  disabled={!idNeumatico}
+                  disabled={inputsMedicionBloqueados}
+                  readOnly={lecturaSoloDispositivo}
+                  aria-readonly={lecturaSoloDispositivo}
                 />
               </div>
             ))}
@@ -877,6 +905,11 @@ const InspeccionNeumaticoView: React.FC = () => {
               Seleccione una cubierta en la grilla para medir presión.
             </p>
           )}
+          {idNeumatico && lecturaSoloDispositivo && (
+            <p className="inspeccion-nota" role="status">
+              Lectura Bluetooth: la PSI solo llega con el medidor (P). Use Limpiar PSI si debe repetir.
+            </p>
+          )}
           <div className="form-group">
             <label htmlFor="insp-psi">Presión medida</label>
             <input
@@ -885,8 +918,10 @@ const InspeccionNeumaticoView: React.FC = () => {
               inputMode="decimal"
               value={presion}
               onChange={(e) => setPresion(e.target.value)}
-              placeholder="Ej. 110"
-              disabled={!idNeumatico}
+              placeholder={lecturaSoloDispositivo ? 'Desde dispositivo…' : 'Ej. 110'}
+              disabled={inputsMedicionBloqueados}
+              readOnly={lecturaSoloDispositivo}
+              aria-readonly={lecturaSoloDispositivo}
             />
           </div>
 
