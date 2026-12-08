@@ -1,0 +1,41 @@
+/* Asignación aseo por centro de costo — refuerzo mobile-first */
+
+.aseo-ccosto-view .page-header,
+.aseo-ccosto-view .view-header,
+.aseo-ccosto-view .view-header-actions,
+.aseo-ccosto-view .header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.aseo-ccosto-view .table-container,
+.aseo-ccosto-view .inspeccion-historial,
+.aseo-ccosto-view .preview-table-wrap {
+  overflow-x: auto;
+  min-width: 0;
+}
+
+.aseo-ccosto-view .transaccion-cinco-campos .form-group,
+.aseo-ccosto-view .form-fila-dos .form-group {
+  min-width: 0;
+}
+
+.aseo-ccosto-view .transaccion-cinco-campos .searchable-select,
+.aseo-ccosto-view .form-fila-dos .searchable-select {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.aseo-ccosto-view .productos-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 8px;
+}
+
+@media (min-width: 768px) {
+  .aseo-ccosto-view .productos-grid {
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  }
+}

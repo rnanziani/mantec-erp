@@ -15,6 +15,7 @@ import TipoTransaccionView from './components/TipoTransaccionView';
 import ExistenciaView from './components/ExistenciaView';
 import TransaccionView from './components/TransaccionView';
 import AsignacionProductosAseoView from './components/AsignacionProductosAseoView';
+import AsignacionProductosAseoCcostoView from './components/AsignacionProductosAseoCcostoView';
 import AsignacionPrendasView from './components/AsignacionPrendasView';
 import ProductoAseoView from './components/ProductoAseoView';
 import TrabajadorView from './components/TrabajadorView';
@@ -173,6 +174,7 @@ function App() {
     'parametros': 'MENU_NIVEL_ACCESO_PARAMETROS',
     'ordenes-trabajo': 'MENU_OPERACIONES_ORDENES_TRABAJO',
     'asignacion-productos-aseo': 'MENU_OPERACIONES_ASIGNACION_ASEO',
+    'asignacion-productos-aseo-ccosto': 'MENU_OPERACIONES_ASIGNACION_ASEO_CCOSTO',
     'asignacion-prendas': 'MENU_OPERACIONES_ASIGNACION_PRENDAS',
     'cargo-maquina': 'MENU_OPERACIONES_CARGO_MAQUINA',
     'etiquetas': 'MENU_OPERACIONES_ETIQUETAS',
@@ -506,6 +508,10 @@ function App() {
           {currentView === 'transacciones' && hasRouteAccess('transacciones') && <TransaccionView />}
 
           {currentView === 'asignacion-productos-aseo' && hasRouteAccess('asignacion-productos-aseo') && <AsignacionProductosAseoView />}
+
+          {currentView === 'asignacion-productos-aseo-ccosto' && hasRouteAccess('asignacion-productos-aseo-ccosto') && (
+            <AsignacionProductosAseoCcostoView />
+          )}
 
           {currentView === 'asignacion-prendas' && hasRouteAccess('asignacion-prendas') && <AsignacionPrendasView />}
 

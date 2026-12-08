@@ -91,6 +91,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onNavigate, currentView }) => {
             children: [
                 { id: 'ordenes-trabajo', label: 'Órdenes de Trabajo', icon: '🔧', path: 'ordenes-trabajo', permissionRequired: 'MENU_OPERACIONES_ORDENES_TRABAJO' },
                 { id: 'asignacion-productos-aseo', label: 'Asignación Productos Aseo', icon: '📋', path: 'asignacion-productos-aseo', permissionRequired: 'MENU_OPERACIONES_ASIGNACION_ASEO' },
+                { id: 'asignacion-productos-aseo-ccosto', label: 'Aseo por Centro de Costo', icon: '🏢', path: 'asignacion-productos-aseo-ccosto', permissionRequired: 'MENU_OPERACIONES_ASIGNACION_ASEO_CCOSTO' },
                 { id: 'asignacion-prendas', label: 'Asignación de Prendas', icon: '👔', path: 'asignacion-prendas', permissionRequired: 'MENU_OPERACIONES_ASIGNACION_PRENDAS' },
                 { id: 'cargo-maquina', label: 'Cargo Máquina', icon: '🚛', path: 'cargo-maquina', permissionRequired: 'MENU_OPERACIONES_CARGO_MAQUINA' }
             ]

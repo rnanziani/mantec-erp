@@ -62,6 +62,8 @@ export const API_PREFIX_RULES: Array<{
   // Operaciones
   { prefix: '/api/ordenes-trabajo', permission: 'MENU_OPERACIONES_ORDENES_TRABAJO' },
   { prefix: '/api/asignaciones-productos-aseo', permission: 'MENU_OPERACIONES_ASIGNACION_ASEO' },
+  { prefix: '/api/asignaciones-productos-aseo-ccosto', permission: 'MENU_OPERACIONES_ASIGNACION_ASEO_CCOSTO' },
+  { prefix: '/api/prod-aseo-ccosto', permission: 'MENU_OPERACIONES_ASIGNACION_ASEO_CCOSTO', readAuthOnly: true },
   { prefix: '/api/asignaciones-prendas', permission: 'MENU_OPERACIONES_ASIGNACION_PRENDAS' },
   { prefix: '/api/cargo-maquinas', permission: 'MENU_OPERACIONES_CARGO_MAQUINA' },
   { prefix: '/api/codigos-etiqueta', permission: 'MENU_OPERACIONES_ETIQUETAS', readAuthOnly: true },
