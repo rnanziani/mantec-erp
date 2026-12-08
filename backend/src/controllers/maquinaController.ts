@@ -78,11 +78,21 @@ function isUniqueViolation(error: unknown): boolean {
 }
 
 /**
- * Obtener todas las máquinas (activas e inactivas)
+ * Obtener máquinas.
+ * Query: ?activo=1 → solo estado_11 = true (combos operativos).
+ * Sin filtro → activas e inactivas (mantenedor).
  */
-export const getAllMaquinas = async (_req: Request, res: Response): Promise<void> => {
+export const getAllMaquinas = async (req: Request, res: Response): Promise<void> => {
   try {
-    const result = await pool.query<Maquina>(`${SELECT_MAQUINA} ORDER BY m.numinterno_11 ASC`);
+    const soloActivas =
+      String(req.query.activo || '') === '1' ||
+      String(req.query.activo || '').toLowerCase() === 'true';
+
+    const result = await pool.query<Maquina>(
+      soloActivas
+        ? `${SELECT_MAQUINA} WHERE m.estado_11 = true ORDER BY m.numinterno_11 ASC`
+        : `${SELECT_MAQUINA} ORDER BY m.numinterno_11 ASC`
+    );
 
     const response: ApiResponse<Maquina[]> = {
       success: true,

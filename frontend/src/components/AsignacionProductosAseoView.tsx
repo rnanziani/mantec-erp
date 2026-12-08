@@ -43,6 +43,7 @@ interface Maquina {
   ppu_11: string;
   numinterno_11: string;
   descripcion_11: string;
+  estado_11?: boolean;
 }
 
 interface Trabajador {
@@ -147,7 +148,7 @@ const AsignacionProductosAseoView: React.FC = () => {
 
   const API_URL = apiUrl('/asignaciones-productos-aseo');
   const PRODUCTOS_URL = apiUrl('/productos-aseo');
-  const MAQUINAS_URL = apiUrl('/maquinas');
+  const MAQUINAS_URL = apiUrl('/maquinas?activo=1');
   const TRABAJADORES_URL = apiUrl('/trabajadores');
   const RESPONSABLES_URL = apiUrl('/responsables-entrega?activo=1');
 
@@ -287,6 +288,7 @@ const AsignacionProductosAseoView: React.FC = () => {
   const maquinaOptions = useMemo(
     () =>
       [...maquinas]
+        .filter((m) => m.estado_11 !== false)
         .map((m) => ({ value: String(m.idmaquina_11), label: etiquetaMaquina(m) }))
         .sort((a, b) => a.label.localeCompare(b.label, 'es', { numeric: true })),
     [maquinas]
