@@ -436,10 +436,13 @@ const InspeccionNeumaticoView: React.FC = () => {
   }, [surcos, cantidadSurcos]);
 
   const kmNumActual = useMemo(() => parseEnteroKm(km), [km]);
+  const kmPiso = useMemo(() => {
+    if (kmAnterior == null) return null;
+    const n = Number(kmAnterior.km);
+    return Number.isFinite(n) ? n : null;
+  }, [kmAnterior]);
   const kmMenorAlAnterior =
-    kmAnterior != null &&
-    kmNumActual != null &&
-    kmNumActual < kmAnterior.km;
+    kmPiso != null && kmNumActual != null && kmNumActual < kmPiso;
 
   const validarCabecera = (): string | null => {
     if (!idMaquina) return 'Seleccione máquina';
@@ -448,8 +451,8 @@ const InspeccionNeumaticoView: React.FC = () => {
     if (!idNeumatico || !idPosicion) return 'Seleccione una cubierta en la grilla del eje delantero';
     const kmNum = parseEnteroKm(km);
     if (kmNum == null || kmNum < 0) return 'Kilometraje inválido';
-    if (kmAnterior != null && kmNum < kmAnterior.km) {
-      return `El kilometraje no puede ser menor al km anterior (${formatEnteroKm(kmAnterior.km)})`;
+    if (kmPiso != null && kmNum < kmPiso) {
+      return `El kilometraje no puede ser menor al km anterior (${formatEnteroKm(kmPiso)})`;
     }
     return null;
   };
@@ -656,6 +659,13 @@ const InspeccionNeumaticoView: React.FC = () => {
               className={`form-input${kmMenorAlAnterior ? ' inspeccion-km-invalido' : ''}`}
               value={km}
               onChange={(e) => setKm(formatEnteroKm(e.target.value))}
+              onBlur={() => {
+                // Al salir del campo, si quedó bajo el piso lo corrige al mínimo
+                if (kmPiso != null) {
+                  const n = parseEnteroKm(km);
+                  if (n == null || n < kmPiso) setKm(formatEnteroKm(kmPiso));
+                }
+              }}
               inputMode="numeric"
               aria-label="Kilometraje"
               aria-invalid={kmMenorAlAnterior}
@@ -852,7 +862,7 @@ const InspeccionNeumaticoView: React.FC = () => {
             <button
               type="button"
               className="btn btn-primary"
-              disabled={savingProf || !idNeumatico}
+              disabled={savingProf || !idNeumatico || kmMenorAlAnterior}
               onClick={() => void guardarProfundidad()}
             >
               {savingProf ? 'Guardando…' : 'Guardar profundidad'}
@@ -894,7 +904,7 @@ const InspeccionNeumaticoView: React.FC = () => {
             <button
               type="button"
               className="btn btn-primary"
-              disabled={savingPres || !idNeumatico}
+              disabled={savingPres || !idNeumatico || kmMenorAlAnterior}
               onClick={() => void guardarPresion()}
             >
               {savingPres ? 'Guardando…' : 'Guardar presión'}
