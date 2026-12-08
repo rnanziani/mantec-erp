@@ -1,7 +1,14 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useUserPermissions } from '../hooks/useUserPermissions';
 import './Sidebar.css';
 import { apiUrl } from '../lib/apiClient';
+
+const MOBILE_MQ = '(max-width: 768px)';
+
+function isMobileViewport(): boolean {
+    if (typeof window === 'undefined') return false;
+    return window.matchMedia(MOBILE_MQ).matches;
+}
 
 interface MenuItem {
     id: string;
@@ -21,8 +28,22 @@ interface SidebarProps {
 
 const Sidebar: React.FC<SidebarProps> = ({ onNavigate, currentView }) => {
     const [expandedMenus, setExpandedMenus] = useState<Set<string>>(new Set([]));
-    const [isCollapsed, setIsCollapsed] = useState(false);
-    
+    // En teléfono empieza cerrado (overlay); en escritorio abierto
+    const [isCollapsed, setIsCollapsed] = useState(() => isMobileViewport());
+    const [isMobile, setIsMobile] = useState(() => isMobileViewport());
+
+    useEffect(() => {
+        const mq = window.matchMedia(MOBILE_MQ);
+        const sync = () => {
+            const mobile = mq.matches;
+            setIsMobile(mobile);
+            if (mobile) setIsCollapsed(true);
+        };
+        sync();
+        mq.addEventListener('change', sync);
+        return () => mq.removeEventListener('change', sync);
+    }, []);
+
     // Obtener permisos del usuario
     const { hasPermission } = useUserPermissions(true);
 
@@ -302,19 +323,41 @@ const Sidebar: React.FC<SidebarProps> = ({ onNavigate, currentView }) => {
     const handleNavigate = (path: string) => {
         window.location.hash = path;
         onNavigate(path);
+        if (isMobileViewport()) setIsCollapsed(true);
     };
 
     return (
-        <div className={`sidebar ${isCollapsed ? 'collapsed' : ''}`}>
+        <>
+        {isMobile && !isCollapsed && (
+            <button
+                type="button"
+                className="sidebar-backdrop"
+                aria-label="Cerrar menú"
+                onClick={() => setIsCollapsed(true)}
+            />
+        )}
+        {isMobile && isCollapsed && (
+            <button
+                type="button"
+                className="sidebar-mobile-open"
+                aria-label="Abrir menú"
+                onClick={() => setIsCollapsed(false)}
+            >
+                ☰
+            </button>
+        )}
+        <div className={`sidebar ${isCollapsed ? 'collapsed' : ''} ${isMobile ? 'sidebar-mobile' : ''}`}>
             <div className="sidebar-header">
                 <div className="sidebar-logo">
                     <span className="logo-icon">🛠️</span>
                     {!isCollapsed && <span className="logo-text">MANTEC ERP</span>}
                 </div>
                 <button
+                    type="button"
                     className="sidebar-toggle"
                     onClick={() => setIsCollapsed(!isCollapsed)}
                     title={isCollapsed ? 'Expandir' : 'Colapsar'}
+                    aria-expanded={!isCollapsed}
                 >
                     {isCollapsed ? '☰' : '✕'}
                 </button>
@@ -468,6 +511,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onNavigate, currentView }) => {
                 </button>
             </div>
         </div>
+        </>
     );
 };
 

@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Capacitor } from '@capacitor/core';
 import './BodegaView.css';
 import './InspeccionNeumaticoView.css';
 import SearchableSelect from './shared/SearchableSelect';
@@ -117,9 +116,8 @@ const InspeccionNeumaticoView: React.FC = () => {
   const [kmAnterior, setKmAnterior] = useState<KmAnterior | null>(null);
   const [fecha, setFecha] = useState(new Date().toISOString().slice(0, 10));
   const [hora, setHora] = useState(new Date().toTimeString().slice(0, 5));
-  const [origen, setOrigen] = useState<Origen>(() =>
-    Capacitor.isNativePlatform() ? 'bluetooth' : 'manual'
-  );
+  // Manual por defecto también en APK: evita listar BT al montar (crash si no hay permiso aún)
+  const [origen, setOrigen] = useState<Origen>('manual');
 
   const [cantidadSurcos, setCantidadSurcos] = useState<3 | 4 | 5>(4);
   const [surcos, setSurcos] = useState(['', '', '', '', '']);
@@ -257,6 +255,7 @@ const InspeccionNeumaticoView: React.FC = () => {
     if (!idMaq) {
       setSlots([]);
       setKmAnterior(null);
+      setKm('0');
       return;
     }
     setLoadingSlots(true);
@@ -268,7 +267,14 @@ const InspeccionNeumaticoView: React.FC = () => {
       }>;
       if (data.success && data.data?.slots) {
         setSlots(data.data.slots);
-        setKmAnterior(data.data.km_anterior ?? null);
+        const ant = data.data.km_anterior ?? null;
+        setKmAnterior(ant);
+        // Precarga el piso (km anterior); el usuario solo puede igualar o subir
+        if (ant && Number.isFinite(ant.km) && ant.km >= 0) {
+          setKm(formatEnteroKm(ant.km));
+        } else {
+          setKm('0');
+        }
       } else {
         setSlots([]);
         setKmAnterior(null);
@@ -429,6 +435,12 @@ const InspeccionNeumaticoView: React.FC = () => {
     return n;
   }, [surcos, cantidadSurcos]);
 
+  const kmNumActual = useMemo(() => parseEnteroKm(km), [km]);
+  const kmMenorAlAnterior =
+    kmAnterior != null &&
+    kmNumActual != null &&
+    kmNumActual < kmAnterior.km;
+
   const validarCabecera = (): string | null => {
     if (!idMaquina) return 'Seleccione máquina';
     if (!idConductor) return 'Seleccione conductor';
@@ -436,6 +448,9 @@ const InspeccionNeumaticoView: React.FC = () => {
     if (!idNeumatico || !idPosicion) return 'Seleccione una cubierta en la grilla del eje delantero';
     const kmNum = parseEnteroKm(km);
     if (kmNum == null || kmNum < 0) return 'Kilometraje inválido';
+    if (kmAnterior != null && kmNum < kmAnterior.km) {
+      return `El kilometraje no puede ser menor al km anterior (${formatEnteroKm(kmAnterior.km)})`;
+    }
     return null;
   };
 
@@ -638,12 +653,19 @@ const InspeccionNeumaticoView: React.FC = () => {
             <label htmlFor="insp-km">Kilometraje</label>
             <input
               id="insp-km"
-              className="form-input"
+              className={`form-input${kmMenorAlAnterior ? ' inspeccion-km-invalido' : ''}`}
               value={km}
               onChange={(e) => setKm(formatEnteroKm(e.target.value))}
               inputMode="numeric"
               aria-label="Kilometraje"
-              aria-describedby={kmAnterior ? 'insp-km-anterior' : undefined}
+              aria-invalid={kmMenorAlAnterior}
+              aria-describedby={
+                kmAnterior
+                  ? kmMenorAlAnterior
+                    ? 'insp-km-anterior insp-km-aviso'
+                    : 'insp-km-anterior'
+                  : undefined
+              }
             />
             {idMaquina && (
               <p id="insp-km-anterior" className="inspeccion-km-anterior" role="status">
@@ -655,12 +677,18 @@ const InspeccionNeumaticoView: React.FC = () => {
                     {etiquetaFuenteKm(kmAnterior.fuente)}
                     {kmAnterior.fecha ? ` ${kmAnterior.fecha}` : ''}
                     {kmAnterior.hora ? ` ${String(kmAnterior.hora).slice(0, 5)}` : ''}
+                    {' · '}mínimo permitido
                   </>
                 ) : loadingSlots ? (
                   'Buscando km anterior…'
                 ) : (
                   'Sin km anterior registrado para esta máquina'
                 )}
+              </p>
+            )}
+            {kmMenorAlAnterior && kmAnterior && (
+              <p id="insp-km-aviso" className="inspeccion-km-aviso" role="alert">
+                No puede ser menor a {formatEnteroKm(kmAnterior.km)}
               </p>
             )}
           </div>

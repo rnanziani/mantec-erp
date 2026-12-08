@@ -277,13 +277,76 @@
   margin: 0;
 }
 
-/* Responsive */
+/* Teléfono: menú overlay (no roba 70px de contenido) */
+.sidebar-backdrop {
+  display: none;
+}
+
+.sidebar-mobile-open {
+  display: none;
+}
+
 @media (max-width: 768px) {
-  .sidebar {
-    width: 70px;
+  .sidebar-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 1090;
+    border: none;
+    padding: 0;
+    margin: 0;
+    background: rgba(15, 23, 42, 0.45);
+    cursor: pointer;
   }
 
-  .sidebar:not(.collapsed) {
-    width: 260px;
+  .sidebar-mobile-open {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    position: fixed;
+    top: 10px;
+    left: 10px;
+    z-index: 1080;
+    width: 44px;
+    height: 44px;
+    border: none;
+    border-radius: 10px;
+    background: #2e5a88;
+    color: #fff;
+    font-size: 1.25rem;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+    cursor: pointer;
+  }
+
+  .sidebar.sidebar-mobile {
+    width: min(86vw, 300px);
+    max-width: 300px;
+    transform: translateX(0);
+    transition: transform 0.25s ease;
+    z-index: 1100;
+  }
+
+  .sidebar.sidebar-mobile.collapsed {
+    transform: translateX(-105%);
+    width: min(86vw, 300px);
+    pointer-events: none;
+  }
+
+  .sidebar.sidebar-mobile.collapsed .sidebar-header,
+  .sidebar.sidebar-mobile.collapsed .sidebar-nav,
+  .sidebar.sidebar-mobile.collapsed .sidebar-footer,
+  .sidebar.sidebar-mobile.collapsed .sidebar-search,
+  .sidebar.sidebar-mobile.collapsed .sidebar-user {
+    /* panel fuera de pantalla; el FAB abre el menú */
+  }
+
+  .sidebar.sidebar-mobile:not(.collapsed) .sidebar-toggle {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .sidebar.sidebar-mobile .sidebar-link,
+  .sidebar.sidebar-mobile .sidebar-sublink {
+    min-height: 44px;
   }
 }

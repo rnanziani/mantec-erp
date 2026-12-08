@@ -110,7 +110,7 @@ async function montadosEnMaquina(idMaquina: number) {
 /**
  * Último odómetro conocido de la máquina: el más reciente entre
  * actas de trazabilidad (76) e inspecciones (102/103).
- * Sirve de referencia en pantalla; no autocompleta el km nuevo.
+ * Referencia en pantalla (piso); el km nuevo no debe ser menor.
  */
 export async function ultimoKmMaquina(idMaquina: number): Promise<KmAnteriorMaquina | null> {
   const result = await pool.query<{

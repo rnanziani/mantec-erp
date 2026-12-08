@@ -76,7 +76,9 @@ export function useTlgx2Session(onLectura: (ev: TlgUiEvent) => void) {
     return () => {
       offData();
       offEstado();
-      void t.disconnect();
+      void Promise.resolve(t.disconnect()).catch(() => {
+        /* ignore al desmontar */
+      });
     };
   }, []);
 

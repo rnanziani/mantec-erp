@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import { pool } from '../db.js';
 import { ApiResponse } from '../types.js';
 import { evaluarPresionPsi } from '../utils/semaforoNeumatico.js';
+import { ultimoKmMaquina } from '../utils/cubiertasMaquinaInspeccion.js';
 
 const SELECT_BASE = `
   SELECT
@@ -215,6 +216,18 @@ export const createMedicionPresion = async (req: Request, res: Response): Promis
     if (!Number.isFinite(km) || km < 0) {
       res.status(400).json({ success: false, error: 'km_maquina_103 inválido' });
       return;
+    }
+
+    const idMaq = Number(body.idmaquina_103);
+    if (Number.isFinite(idMaq)) {
+      const kmAnt = await ultimoKmMaquina(idMaq);
+      if (kmAnt && km < Number(kmAnt.km)) {
+        res.status(400).json({
+          success: false,
+          error: `El kilometraje no puede ser menor al km anterior (${kmAnt.km})`,
+        });
+        return;
+      }
     }
 
     const neu = await resolverNeumaticoId(body.idneumatico_103, body.cod_neumatico_leido_103);

@@ -344,6 +344,18 @@ export const createMedicionProfundidad = async (req: Request, res: Response): Pr
       return;
     }
 
+    const idMaq = Number(body.idmaquina_102);
+    if (Number.isFinite(idMaq)) {
+      const kmAnt = await ultimoKmMaquina(idMaq);
+      if (kmAnt && km < Number(kmAnt.km)) {
+        res.status(400).json({
+          success: false,
+          error: `El kilometraje no puede ser menor al km anterior (${kmAnt.km})`,
+        });
+        return;
+      }
+    }
+
     const neu = await resolverNeumaticoId(body.idneumatico_102, body.cod_neumatico_leido_102);
     if (!neu.ok) {
       res.status(400).json({ success: false, error: neu.error });

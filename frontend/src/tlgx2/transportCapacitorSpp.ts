@@ -51,14 +51,23 @@ export function createCapacitorSppTransport(): TlgTransport {
       return Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
     },
     async listPaired() {
-      const { devices } = await BluetoothSpp.listBonded();
-      return devices.map(
-        (d): TlgDeviceInfo => ({
-          id: d.address || d.id,
-          name: d.name || d.address,
-          address: d.address,
-        })
-      );
+      try {
+        await BluetoothSpp.requestPermissions();
+      } catch {
+        /* sin permiso: devolver vacío */
+      }
+      try {
+        const { devices } = await BluetoothSpp.listBonded();
+        return (devices || []).map(
+          (d): TlgDeviceInfo => ({
+            id: d.address || d.id,
+            name: d.name || d.address,
+            address: d.address,
+          })
+        );
+      } catch {
+        return [];
+      }
     },
     async connect(deviceIdOrName) {
       try {

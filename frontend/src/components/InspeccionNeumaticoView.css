@@ -1,5 +1,100 @@
 .inspeccion-neumatico-view {
-  padding: 20px;
+  padding: 12px;
+  max-width: 100%;
+  overflow-x: hidden;
+  padding-bottom: 88px; /* espacio para acciones fijas en móvil */
+}
+
+/* Cabecera / primeros controles: tipografía más compacta en teléfono */
+@media (max-width: 768px) {
+  .inspeccion-neumatico-view h2 {
+    font-size: 1.1rem;
+    line-height: 1.25;
+    margin: 0 0 8px;
+  }
+
+  .inspeccion-neumatico-view .inspeccion-nota {
+    font-size: 0.8rem;
+    margin-bottom: 10px;
+  }
+
+  .inspeccion-neumatico-view .form-container {
+    padding: 12px;
+  }
+
+  .inspeccion-neumatico-view .form-group {
+    margin-bottom: 8px;
+  }
+
+  .inspeccion-neumatico-view .form-group label {
+    font-size: 0.78rem;
+    font-weight: 600;
+    margin-bottom: 4px;
+    letter-spacing: 0.01em;
+  }
+
+  .inspeccion-neumatico-view .form-input,
+  .inspeccion-neumatico-view select.form-input,
+  .inspeccion-neumatico-view input.form-input,
+  .inspeccion-neumatico-view .searchable-select-input {
+    min-height: 40px;
+    padding: 0.45rem 0.65rem;
+    font-size: 0.875rem; /* ~14px: más fino en Android WebView */
+    box-sizing: border-box;
+  }
+
+  .inspeccion-neumatico-view .searchable-select-option {
+    font-size: 0.85rem;
+    padding: 0.45rem 0.65rem;
+  }
+
+  .inspeccion-neumatico-view .inspeccion-km-anterior {
+    font-size: 0.75rem;
+    margin-top: 4px;
+  }
+
+  .inspeccion-neumatico-view .transaccion-cinco-campos,
+  .inspeccion-neumatico-view .inspeccion-cabecera-campos {
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+
+  .inspeccion-neumatico-view .btn,
+  .inspeccion-neumatico-view .btn-primary,
+  .inspeccion-neumatico-view .btn-secondary {
+    min-height: 42px;
+    padding: 0.5rem 0.75rem;
+    font-size: 0.9rem;
+  }
+
+  .inspeccion-bt-panel {
+    padding: 10px 12px;
+    margin-top: 10px;
+  }
+
+  .inspeccion-bt-header h3 {
+    font-size: 0.95rem;
+  }
+
+  .inspeccion-bt-guia {
+    font-size: 0.8rem;
+    padding: 6px 8px;
+  }
+
+  .inspeccion-bt-progreso {
+    font-size: 0.8rem;
+  }
+}
+
+@media (min-width: 769px) {
+  .inspeccion-neumatico-view {
+    padding: 20px;
+    padding-bottom: 20px;
+  }
+
+  .inspeccion-neumatico-view h2 {
+    font-size: 1.5rem;
+  }
 }
 
 /* Controles de texto: solo mayúsculas (mismo criterio que Asignación Aseo) */
@@ -29,6 +124,19 @@
   line-height: 1.35;
   color: #495057;
   word-break: break-word;
+}
+
+.inspeccion-km-invalido {
+  border-color: #c82333 !important;
+  box-shadow: 0 0 0 2px rgba(200, 35, 51, 0.15);
+}
+
+.inspeccion-km-aviso {
+  margin: 4px 0 0;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #c82333;
+  line-height: 1.3;
 }
 
 .inspeccion-bt-panel {
@@ -320,6 +428,45 @@
   margin-top: 8px;
 }
 
+/* Móvil: botones Guardar más usables */
+@media (max-width: 768px) {
+  .inspeccion-panel .inspeccion-acciones {
+    position: sticky;
+    bottom: 0;
+    z-index: 30;
+    gap: 8px;
+    margin: 12px -16px -16px;
+    padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px));
+    background: rgba(255, 255, 255, 0.97);
+    border-top: 1px solid #dee2e6;
+  }
+
+  .inspeccion-panel .inspeccion-acciones .btn,
+  .inspeccion-panel .inspeccion-acciones .btn-primary,
+  .inspeccion-panel .inspeccion-acciones .btn-secondary {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+
+  .inspeccion-historial {
+    margin-bottom: 8px;
+  }
+
+  .inspeccion-surcos {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .inspeccion-bt-acciones .btn {
+    flex: 1 1 calc(50% - 8px);
+  }
+}
+
+@media (min-width: 600px) and (max-width: 768px) {
+  .inspeccion-surcos {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 .inspeccion-codigo-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -417,13 +564,15 @@
   gap: 4px;
   text-align: left;
   min-width: 0;
-  padding: 14px 16px;
+  padding: 16px;
+  min-height: 88px;
   border-radius: 8px;
   border: 2px solid #ced4da;
   background: #fff;
   cursor: pointer;
   font: inherit;
   color: inherit;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .inspeccion-slot:disabled {

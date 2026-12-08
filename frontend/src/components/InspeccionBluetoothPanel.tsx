@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import type { TlgDeviceInfo, TlgTransportEstado } from '../tlgx2';
 import { showError } from '../utils/swal';
 
@@ -58,14 +58,8 @@ const InspeccionBluetoothPanel: React.FC<Props> = ({
   const [addressSel, setAddressSel] = useState('');
   const conectado = estado === 'connected';
 
-  useEffect(() => {
-    if (origen !== 'bluetooth' || transportKind !== 'spp') return;
-    void onRefrescarDispositivos().then((list) => {
-      const prefer =
-        list.find((d) => (d.name || '').toLowerCase().includes('trans-logik')) || list[0];
-      if (prefer) setAddressSel(prefer.address || prefer.id);
-    });
-  }, [origen, transportKind, onRefrescarDispositivos]);
+  // No listar dispositivos al montar: en Android eso exige BLUETOOTH_CONNECT y
+  // sin permiso puede tumbar la WebView. El usuario pulsa "Actualizar" / "Conectar".
 
   if (origen !== 'bluetooth') return null;
 

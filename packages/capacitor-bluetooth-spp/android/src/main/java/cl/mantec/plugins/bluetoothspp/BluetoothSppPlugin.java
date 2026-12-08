@@ -77,24 +77,37 @@ public class BluetoothSppPlugin extends Plugin {
   @SuppressLint("MissingPermission")
   @PluginMethod
   public void listBonded(PluginCall call) {
-    BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();
     JSArray devices = new JSArray();
-    if (adapter != null) {
-      Set<BluetoothDevice> bonded = adapter.getBondedDevices();
-      if (bonded != null) {
-        for (BluetoothDevice d : bonded) {
-          JSObject item = new JSObject();
-          String name = d.getName() != null ? d.getName() : d.getAddress();
-          item.put("id", d.getAddress());
-          item.put("name", name);
-          item.put("address", d.getAddress());
-          devices.put(item);
+    JSObject ret = new JSObject();
+    try {
+      if (getPermissionState("btConnect") != PermissionState.GRANTED) {
+        // Sin permiso: lista vacía (no tumbar la WebView con SecurityException)
+        ret.put("devices", devices);
+        call.resolve(ret);
+        return;
+      }
+      BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();
+      if (adapter != null) {
+        Set<BluetoothDevice> bonded = adapter.getBondedDevices();
+        if (bonded != null) {
+          for (BluetoothDevice d : bonded) {
+            JSObject item = new JSObject();
+            String name = d.getName() != null ? d.getName() : d.getAddress();
+            item.put("id", d.getAddress());
+            item.put("name", name);
+            item.put("address", d.getAddress());
+            devices.put(item);
+          }
         }
       }
+      ret.put("devices", devices);
+      call.resolve(ret);
+    } catch (SecurityException e) {
+      ret.put("devices", new JSArray());
+      call.resolve(ret);
+    } catch (Exception e) {
+      call.reject("No se pudo listar Bluetooth: " + e.getMessage(), e);
     }
-    JSObject ret = new JSObject();
-    ret.put("devices", devices);
-    call.resolve(ret);
   }
 
   @SuppressLint("MissingPermission")
