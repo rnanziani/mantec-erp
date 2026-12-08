@@ -52,6 +52,7 @@ type HistRow = {
   fecha: string;
   hora: string;
   maquina: string;
+  posicion: string;
   codigo: string;
   origen: string;
   valor: string;
@@ -308,6 +309,7 @@ const InspeccionNeumaticoView: React.FC = () => {
             fecha: String(r.fecha_102 || '').slice(0, 10),
             hora: String(r.hora_102 || '').slice(0, 8),
             maquina: `${r.maquina_ppu || ''} ${r.maquina_numinterno || ''}`.trim().toUpperCase(),
+            posicion: String(r.posicion_codigo || '—').toUpperCase(),
             codigo: String(r.cod_neumatico_31 || r.cod_neumatico_leido_102 || '').toUpperCase(),
             origen: String(r.origen_102 || '').toUpperCase(),
             valor: `${r.promedio_102} MM`,
@@ -323,6 +325,7 @@ const InspeccionNeumaticoView: React.FC = () => {
             fecha: String(r.fecha_103 || '').slice(0, 10),
             hora: String(r.hora_103 || '').slice(0, 8),
             maquina: `${r.maquina_ppu || ''} ${r.maquina_numinterno || ''}`.trim().toUpperCase(),
+            posicion: String(r.posicion_codigo || '—').toUpperCase(),
             codigo: String(r.cod_neumatico_31 || r.cod_neumatico_leido_103 || '').toUpperCase(),
             origen: String(r.origen_103 || '').toUpperCase(),
             valor: `${r.presion_103} PSI`,
@@ -958,6 +961,7 @@ const InspeccionNeumaticoView: React.FC = () => {
                 <th>Fecha</th>
                 <th>Hora</th>
                 <th>Máquina</th>
+                <th>Posición</th>
                 <th>Código</th>
                 <th>Origen</th>
                 <th>Valor</th>
@@ -967,7 +971,7 @@ const InspeccionNeumaticoView: React.FC = () => {
             <tbody>
               {historial.length === 0 ? (
                 <tr>
-                  <td colSpan={8}>Sin mediciones aún</td>
+                  <td colSpan={9}>Sin mediciones aún</td>
                 </tr>
               ) : (
                 historial.map((h) => (
@@ -983,6 +987,7 @@ const InspeccionNeumaticoView: React.FC = () => {
                     <td>{h.fecha}</td>
                     <td>{h.hora}</td>
                     <td>{h.maquina}</td>
+                    <td>{h.posicion}</td>
                     <td>{h.codigo}</td>
                     <td>{h.origen}</td>
                     <td className="inspeccion-historial-valor">{h.valor}</td>
