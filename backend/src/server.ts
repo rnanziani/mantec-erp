@@ -115,10 +115,21 @@ const corsOrigins = [
 
 const uniqueCorsOrigins = [...new Set(corsOrigins)];
 
-/** Frontends Render (*.onrender.com) cuando FRONTEND_URL no coincide con la URL real del Static Site. */
+/** Orígenes de la app Capacitor (WebView Android/iOS). */
+const CAPACITOR_ORIGINS = new Set([
+  'https://localhost',
+  'http://localhost',
+  'capacitor://localhost',
+  'ionic://localhost',
+  'https://cl.mantec.erp',
+  'http://cl.mantec.erp',
+]);
+
+/** Frontends Render (*.onrender.com) + app móvil Capacitor. */
 function isAllowedCorsOrigin(origin: string): boolean {
   const normalized = normalizeOrigin(origin);
   if (uniqueCorsOrigins.includes(normalized)) return true;
+  if (CAPACITOR_ORIGINS.has(normalized)) return true;
   if (process.env.NODE_ENV === 'production' && /^https:\/\/[\w-]+\.onrender\.com$/i.test(normalized)) {
     return true;
   }

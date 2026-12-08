@@ -133,6 +133,12 @@ export async function apiPermissionGuard(
   next: NextFunction
 ): Promise<void> {
   try {
+    // Preflight CORS: no exige JWT (el navegador/WebView lo envía sin Authorization)
+    if (req.method.toUpperCase() === 'OPTIONS') {
+      next();
+      return;
+    }
+
     const path = req.originalUrl.split('?')[0];
     if (!path.startsWith('/api/')) {
       next();

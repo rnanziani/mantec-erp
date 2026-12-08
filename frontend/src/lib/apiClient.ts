@@ -2,16 +2,20 @@
  * Cliente HTTP centralizado para Mantect ERP.
  * En producción (Render): VITE_API_URL=https://tu-api.onrender.com
  */
+import { Capacitor } from '@capacitor/core';
 import {
   isUnauthorizedApiResponse,
   notifySessionExpired,
 } from './sessionAuth';
 
+const RENDER_API = 'https://mantec-erp.onrender.com';
+
 /**
  * Resuelve la URL del backend.
- * 1) VITE_API_URL (build Render / .env.local)
- * 2) Auto: frontend en *.onrender.com → API mantec-erp.onrender.com
- * 3) Desarrollo local
+ * 1) VITE_API_URL no-localhost (build / .env.production)
+ * 2) Auto: frontend en *.onrender.com → API Render
+ * 3) App Capacitor nativa → API Render (localhost del teléfono no sirve)
+ * 4) Desarrollo local en navegador
  */
 function resolveApiBase(): string {
   const fromEnv = import.meta.env.VITE_API_URL?.trim();
@@ -22,8 +26,17 @@ function resolveApiBase(): string {
   if (typeof window !== 'undefined') {
     const host = window.location.hostname;
     if (host.endsWith('.onrender.com')) {
-      return 'https://mantec-erp.onrender.com';
+      return RENDER_API;
     }
+  }
+
+  // APK / tablet: nunca usar localhost del dispositivo
+  try {
+    if (Capacitor.isNativePlatform()) {
+      return RENDER_API;
+    }
+  } catch {
+    /* fuera de runtime web/capacito */
   }
 
   if (fromEnv) {

@@ -7,9 +7,15 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "tlgx2:smoke": "npx --yes tsx src/tlgx2/parser.smoke.ts",
+    "cap:sync": "npm run build && npx cap sync android"
   },
   "dependencies": {
+    "@capacitor/android": "^9.1.0",
+    "@capacitor/cli": "^9.1.0",
+    "@capacitor/core": "^9.1.0",
+    "@mantec/capacitor-bluetooth-spp": "file:../packages/capacitor-bluetooth-spp",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "sweetalert2": "^11.26.16",

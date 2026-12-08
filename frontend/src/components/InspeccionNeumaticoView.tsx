@@ -1,10 +1,14 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
 import './BodegaView.css';
 import './InspeccionNeumaticoView.css';
 import SearchableSelect from './shared/SearchableSelect';
+import InspeccionBluetoothPanel from './InspeccionBluetoothPanel';
 import { apiFetch, apiUrl } from '../lib/apiClient';
 import { formatEnteroKm, parseEnteroKm } from '../utils/formatKm';
 import { showError, showSuccess } from '../utils/swal';
+import { buildPayloadBluetooth, useTlgx2Session } from '../tlgx2';
+import type { Lectura, TlgUiEvent } from '../tlgx2';
 
 type Origen = 'bluetooth' | 'manual';
 
@@ -113,7 +117,9 @@ const InspeccionNeumaticoView: React.FC = () => {
   const [kmAnterior, setKmAnterior] = useState<KmAnterior | null>(null);
   const [fecha, setFecha] = useState(new Date().toISOString().slice(0, 10));
   const [hora, setHora] = useState(new Date().toTimeString().slice(0, 5));
-  const [origen, setOrigen] = useState<Origen>('manual');
+  const [origen, setOrigen] = useState<Origen>(() =>
+    Capacitor.isNativePlatform() ? 'bluetooth' : 'manual'
+  );
 
   const [cantidadSurcos, setCantidadSurcos] = useState<3 | 4 | 5>(4);
   const [surcos, setSurcos] = useState(['', '', '', '', '']);
@@ -122,6 +128,69 @@ const InspeccionNeumaticoView: React.FC = () => {
   const [semaforoProf, setSemaforoProf] = useState<SemaforoInfo | null>(null);
   const [semaforoPres, setSemaforoPres] = useState<SemaforoInfo | null>(null);
   const [historial, setHistorial] = useState<HistRow[]>([]);
+  const [lecturasPayload, setLecturasPayload] = useState<Lectura[]>([]);
+
+  const idNeumaticoRef = useRef(idNeumatico);
+  const cantidadSurcosRef = useRef(cantidadSurcos);
+  const avisoCubiertaRef = useRef(false);
+  idNeumaticoRef.current = idNeumatico;
+  cantidadSurcosRef.current = cantidadSurcos;
+  if (idNeumatico) avisoCubiertaRef.current = false;
+
+  const onLecturaTlg = useCallback((ev: TlgUiEvent) => {
+    if (ev.tipo === 'rechazada') {
+      console.warn('[TLGX2] lectura rechazada', ev.motivo, ev.lectura.raw);
+      return;
+    }
+    if (!idNeumaticoRef.current) {
+      if (!avisoCubiertaRef.current) {
+        avisoCubiertaRef.current = true;
+        void showError(
+          'Cubierta',
+          'Seleccione P1/P2 en la grilla antes de recibir lecturas del dispositivo'
+        );
+      }
+      return;
+    }
+    setOrigen('bluetooth');
+    setLecturasPayload((prev) => [...prev, ev.lectura].slice(-80));
+
+    if (ev.tipo === 'presion_psi') {
+      setPresion(String(ev.valor));
+      return;
+    }
+
+    // T → próximo surco vacío (no autoguarda)
+    setSurcos((prev) => {
+      const n = cantidadSurcosRef.current;
+      const next = [...prev];
+      const idx = next.findIndex((v, i) => i < n && String(v).trim() === '');
+      if (idx === -1) return prev;
+      next[idx] = String(ev.valor);
+      return next;
+    });
+  }, []);
+
+  const tlg = useTlgx2Session(onLecturaTlg);
+
+  const reiniciarSurcos = useCallback(() => {
+    setSurcos(['', '', '', '', '']);
+    setSemaforoProf(null);
+  }, []);
+
+  const desecharUltimoSurco = useCallback(() => {
+    setSurcos((prev) => {
+      const n = cantidadSurcosRef.current;
+      const next = [...prev];
+      for (let i = n - 1; i >= 0; i--) {
+        if (String(next[i]).trim() !== '') {
+          next[i] = '';
+          break;
+        }
+      }
+      return next;
+    });
+  }, []);
 
   const slotSeleccionado = useMemo(
     () => slots.find((s) => String(s.idposicion_73) === idPosicion) || null,
@@ -272,6 +341,11 @@ const InspeccionNeumaticoView: React.FC = () => {
     setIdNeumatico('');
     setIdPosicion('');
     setCodigoLeido('');
+    setSurcos(['', '', '', '', '']);
+    setPresion('');
+    setLecturasPayload([]);
+    setSemaforoProf(null);
+    setSemaforoPres(null);
     void loadSlots(idMaquina);
   }, [idMaquina, loadSlots]);
 
@@ -327,10 +401,33 @@ const InspeccionNeumaticoView: React.FC = () => {
       void showError('Sin cubierta', `La posición ${slot.codigo_73} no tiene neumático con N° Fuego montado`);
       return;
     }
+    const mismo = String(slot.idneumatico_31) === idNeumatico;
     setIdPosicion(String(slot.idposicion_73));
     setIdNeumatico(String(slot.idneumatico_31));
     setCodigoLeido(String(slot.cod_neumatico_31 || '').toUpperCase());
+    // Nueva cubierta → no mezclar surcos/PSI de la anterior
+    if (!mismo) {
+      setSurcos(['', '', '', '', '']);
+      setPresion('');
+      setLecturasPayload([]);
+      setSemaforoProf(null);
+      setSemaforoPres(null);
+      avisoCubiertaRef.current = false;
+    }
   };
+
+  const limpiarPresion = useCallback(() => {
+    setPresion('');
+    setSemaforoPres(null);
+  }, []);
+
+  const surcosLlenos = useMemo(() => {
+    let n = 0;
+    for (let i = 0; i < cantidadSurcos; i++) {
+      if (String(surcos[i]).trim() !== '') n += 1;
+    }
+    return n;
+  }, [surcos, cantidadSurcos]);
 
   const validarCabecera = (): string | null => {
     if (!idMaquina) return 'Seleccione máquina';
@@ -374,6 +471,14 @@ const InspeccionNeumaticoView: React.FC = () => {
         surco4_102: cantidadSurcos >= 4 ? Number(surcos[3]) : null,
         surco5_102: cantidadSurcos >= 5 ? Number(surcos[4]) : null,
         cod_neumatico_leido_102: codigoLeido.trim() || null,
+        payload_bluetooth_102:
+          origen === 'bluetooth'
+            ? buildPayloadBluetooth({
+                deviceName: tlg.deviceName,
+                transport: tlg.transportKind,
+                lecturas: lecturasPayload.filter((l) => String(l.canal).toUpperCase() === 'T'),
+              })
+            : null,
       };
 
       const res = await apiFetch(apiUrl('/mediciones-profundidad'), {
@@ -389,6 +494,7 @@ const InspeccionNeumaticoView: React.FC = () => {
       await showSuccess('Guardado', data.message || 'Profundidad registrada');
       setSurcos(['', '', '', '', '']);
       setSemaforoProf(null);
+      setLecturasPayload((prev) => prev.filter((l) => String(l.canal).toUpperCase() !== 'T'));
       await loadHistorial();
     } catch (e) {
       console.error(e);
@@ -424,6 +530,14 @@ const InspeccionNeumaticoView: React.FC = () => {
         origen_103: origen,
         presion_103: psi,
         cod_neumatico_leido_103: codigoLeido.trim() || null,
+        payload_bluetooth_103:
+          origen === 'bluetooth'
+            ? buildPayloadBluetooth({
+                deviceName: tlg.deviceName,
+                transport: tlg.transportKind,
+                lecturas: lecturasPayload.filter((l) => String(l.canal).toUpperCase() === 'P'),
+              })
+            : null,
       };
 
       const res = await apiFetch(apiUrl('/mediciones-presion'), {
@@ -439,6 +553,7 @@ const InspeccionNeumaticoView: React.FC = () => {
       await showSuccess('Guardado', data.message || 'Presión registrada');
       setPresion('');
       setSemaforoPres(null);
+      setLecturasPayload((prev) => prev.filter((l) => String(l.canal).toUpperCase() !== 'P'));
       await loadHistorial();
     } catch (e) {
       console.error(e);
@@ -562,6 +677,28 @@ const InspeccionNeumaticoView: React.FC = () => {
             </select>
           </div>
         </div>
+
+        <InspeccionBluetoothPanel
+          origen={origen}
+          estado={tlg.estado}
+          estadoDetalle={tlg.estadoDetalle}
+          deviceName={tlg.deviceName}
+          ultimaRaw={tlg.ultimaRaw}
+          ultimaRechazada={tlg.ultimaRechazada}
+          transportKind={tlg.transportKind}
+          dispositivos={tlg.dispositivos}
+          cubiertaLista={Boolean(idNeumatico)}
+          surcosLlenos={surcosLlenos}
+          cantidadSurcos={cantidadSurcos}
+          presionActual={presion}
+          onConectar={tlg.conectar}
+          onDesconectar={tlg.desconectar}
+          onRefrescarDispositivos={tlg.refrescarDispositivos}
+          onInyectar={tlg.inyectar}
+          onReiniciarSurcos={reiniciarSurcos}
+          onDesecharUltimoSurco={desecharUltimoSurco}
+          onLimpiarPresion={limpiarPresion}
+        />
 
         <div className="inspeccion-cabecera-campos" style={{ marginTop: 12 }}>
           <div className="form-group">
