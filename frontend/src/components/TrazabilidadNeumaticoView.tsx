@@ -51,7 +51,9 @@ const formatApiError = (data: ApiResponse, fallback: string): string => {
 const TrazabilidadNeumaticoView: React.FC = () => {
   const formRef = React.useRef<HTMLFormElement>(null);
   const [registros, setRegistros] = useState<Maestro[]>([]);
-  const [maquinas, setMaquinas] = useState<Array<{ idmaquina_11: number; numinterno_11?: string; ppu_11?: string }>>([]);
+  const [maquinas, setMaquinas] = useState<
+    Array<{ idmaquina_11: number; numinterno_11?: string; ppu_11?: string; estado_11?: boolean }>
+  >([]);
   const [trabajadores, setTrabajadores] = useState<Array<{ idtrabajador_06: number; nombre_06: string; apaterno_06?: string; amaterno_06?: string; ruttrabajador_06?: string }>>([]);
   const [tecnicos, setTecnicos] = useState<Array<{ id_tecnico_21: number; nombres_21: string; a_paterno_21?: string; a_materno_21?: string }>>([]);
   const [neumaticos, setNeumaticos] = useState<Array<{
@@ -114,7 +116,7 @@ const TrazabilidadNeumaticoView: React.FC = () => {
       setError('');
       const urls = [
         API,
-        apiUrl('/maquinas'),
+        apiUrl('/maquinas?activo=1'),
         apiUrl('/trabajadores'),
         apiUrl('/tecnicos'),
         apiUrl('/neumaticos'),
@@ -193,10 +195,12 @@ const TrazabilidadNeumaticoView: React.FC = () => {
 
   const maquinaOptions = useMemo(
     () =>
-      maquinas.map((m) => ({
-        value: String(m.idmaquina_11),
-        label: `${m.numinterno_11 || ''} ${m.ppu_11 || ''}`.trim(),
-      })),
+      maquinas
+        .filter((m) => m.estado_11 !== false)
+        .map((m) => ({
+          value: String(m.idmaquina_11),
+          label: `${m.numinterno_11 || ''} ${m.ppu_11 || ''}`.trim(),
+        })),
     [maquinas]
   );
   const tecnicoOptions = useMemo(
