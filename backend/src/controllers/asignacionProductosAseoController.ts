@@ -64,6 +64,7 @@ export const getAllProductos = async (req: Request, res: Response): Promise<void
         productoaseo_10,
         um_10,
         enuso_10,
+        en_uso_ccosto_10,
         valorpordefecto_10,
         orden_10
       FROM ${TABLA_PRODUCTO}
@@ -94,7 +95,14 @@ export const getAllProductos = async (req: Request, res: Response): Promise<void
  */
 export const createProducto = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { productoaseo_10, um_10, enuso_10, valorpordefecto_10, orden_10 }: CreateProductoAseoDTO = req.body;
+    const {
+      productoaseo_10,
+      um_10,
+      enuso_10,
+      en_uso_ccosto_10,
+      valorpordefecto_10,
+      orden_10,
+    }: CreateProductoAseoDTO = req.body;
 
     if (!productoaseo_10 || !um_10) {
       const response: ApiResponse<null> = {
@@ -106,17 +114,20 @@ export const createProducto = async (req: Request, res: Response): Promise<void>
     }
 
     const query = `
-      INSERT INTO ${TABLA_PRODUCTO} (productoaseo_10, um_10, enuso_10, valorpordefecto_10, orden_10)
-      VALUES ($1, $2, COALESCE($3, true), COALESCE($4, 0), $5)
-      RETURNING idproductoaseo_10, productoaseo_10, um_10, enuso_10, valorpordefecto_10, orden_10
+      INSERT INTO ${TABLA_PRODUCTO}
+        (productoaseo_10, um_10, enuso_10, en_uso_ccosto_10, valorpordefecto_10, orden_10)
+      VALUES ($1, $2, COALESCE($3, true), COALESCE($4, false), COALESCE($5, 0), $6)
+      RETURNING idproductoaseo_10, productoaseo_10, um_10, enuso_10, en_uso_ccosto_10,
+                valorpordefecto_10, orden_10
     `;
 
     const result = await pool.query<ProductoAseo>(query, [
-      productoaseo_10.trim(), 
-      um_10.trim(), 
+      productoaseo_10.trim(),
+      um_10.trim(),
       enuso_10 !== undefined ? enuso_10 : true,
+      en_uso_ccosto_10 !== undefined ? en_uso_ccosto_10 : false,
       valorpordefecto_10 !== undefined ? valorpordefecto_10 : 0,
-      orden_10 !== undefined ? orden_10 : null
+      orden_10 !== undefined ? orden_10 : null,
     ]);
 
     const response: ApiResponse<ProductoAseo> = {
@@ -150,6 +161,7 @@ export const getProductoById = async (req: Request, res: Response): Promise<void
         productoaseo_10,
         um_10,
         enuso_10,
+        en_uso_ccosto_10,
         valorpordefecto_10,
         orden_10
       FROM ${TABLA_PRODUCTO}
@@ -190,7 +202,14 @@ export const getProductoById = async (req: Request, res: Response): Promise<void
 export const updateProducto = async (req: Request, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
-    const { productoaseo_10, um_10, enuso_10, valorpordefecto_10, orden_10 }: UpdateProductoAseoDTO = req.body;
+    const {
+      productoaseo_10,
+      um_10,
+      enuso_10,
+      en_uso_ccosto_10,
+      valorpordefecto_10,
+      orden_10,
+    }: UpdateProductoAseoDTO = req.body;
 
     // Verificar que el producto existe
     const checkQuery = `SELECT idproductoaseo_10 FROM ${TABLA_PRODUCTO} WHERE idproductoaseo_10 = $1`;
@@ -228,6 +247,12 @@ export const updateProducto = async (req: Request, res: Response): Promise<void>
       paramCount++;
     }
 
+    if (en_uso_ccosto_10 !== undefined) {
+      updates.push(`en_uso_ccosto_10 = $${paramCount}`);
+      values.push(en_uso_ccosto_10);
+      paramCount++;
+    }
+
     if (valorpordefecto_10 !== undefined) {
       updates.push(`valorpordefecto_10 = $${paramCount}`);
       values.push(valorpordefecto_10);
@@ -255,7 +280,8 @@ export const updateProducto = async (req: Request, res: Response): Promise<void>
       UPDATE ${TABLA_PRODUCTO}
       SET ${updates.join(', ')}
       WHERE idproductoaseo_10 = $${paramCount}
-      RETURNING idproductoaseo_10, productoaseo_10, um_10, enuso_10, valorpordefecto_10, orden_10
+      RETURNING idproductoaseo_10, productoaseo_10, um_10, enuso_10, en_uso_ccosto_10,
+                valorpordefecto_10, orden_10
     `;
 
     const result = await pool.query<ProductoAseo>(query, values);

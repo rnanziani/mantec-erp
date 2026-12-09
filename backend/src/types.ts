@@ -1077,6 +1077,7 @@ export interface ProductoAseo {
   productoaseo_10?: string;
   um_10?: string;
   enuso_10?: boolean;
+  en_uso_ccosto_10?: boolean;
   valorpordefecto_10?: number;
   orden_10?: number | null;
 }
@@ -1088,6 +1089,7 @@ export interface CreateProductoAseoDTO {
   productoaseo_10: string;
   um_10: string;
   enuso_10?: boolean;
+  en_uso_ccosto_10?: boolean;
   valorpordefecto_10?: number;
   orden_10?: number | null;
 }
@@ -1099,6 +1101,7 @@ export interface UpdateProductoAseoDTO {
   productoaseo_10?: string;
   um_10?: string;
   enuso_10?: boolean;
+  en_uso_ccosto_10?: boolean;
   valorpordefecto_10?: number;
   orden_10?: number | null;
 }

@@ -10,6 +10,7 @@ interface ProductoAseo {
   productoaseo_10: string;
   um_10: string;
   enuso_10: boolean;
+  en_uso_ccosto_10: boolean;
   valorpordefecto_10: number;
   orden_10: number | null;
 }
@@ -38,6 +39,7 @@ const ProductoAseoView: React.FC = () => {
   const [productoaseo, setProductoaseo] = useState<string>('');
   const [um, setUm] = useState<string>('');
   const [enuso, setEnuso] = useState<boolean>(true);
+  const [enUsoCcosto, setEnUsoCcosto] = useState<boolean>(false);
   const [valorpordefecto, setValorpordefecto] = useState<number>(0);
   const [orden, setOrden] = useState<number | null>(null);
 
@@ -162,6 +164,7 @@ const ProductoAseoView: React.FC = () => {
           productoaseo_10: productoaseo.trim(),
           um_10: um.trim(),
           enuso_10: enuso,
+          en_uso_ccosto_10: enUsoCcosto,
           valorpordefecto_10: valorpordefecto,
           orden_10: orden
         })
@@ -214,6 +217,7 @@ const ProductoAseoView: React.FC = () => {
           productoaseo_10: productoaseo.trim(),
           um_10: um.trim(),
           enuso_10: enuso,
+          en_uso_ccosto_10: enUsoCcosto,
           valorpordefecto_10: valorpordefecto,
           orden_10: orden
         })
@@ -275,6 +279,7 @@ const ProductoAseoView: React.FC = () => {
     setProductoaseo(producto.productoaseo_10 || '');
     setUm(producto.um_10 || '');
     setEnuso(producto.enuso_10 ?? true);
+    setEnUsoCcosto(producto.en_uso_ccosto_10 ?? false);
     setValorpordefecto(producto.valorpordefecto_10 ?? 0);
     setOrden(producto.orden_10);
     setShowForm(true);
@@ -285,6 +290,7 @@ const ProductoAseoView: React.FC = () => {
     setProductoaseo('');
     setUm('');
     setEnuso(true);
+    setEnUsoCcosto(false);
     setValorpordefecto(0);
     setOrden(null);
     setEditingId(null);
@@ -306,7 +312,8 @@ const ProductoAseoView: React.FC = () => {
       ID: p.idproductoaseo_10,
       'Producto de Aseo': p.productoaseo_10,
       'Unidad de Medida': p.um_10,
-      'En Uso': p.enuso_10 ? 'Sí' : 'No',
+      'En Uso (máquinas)': p.enuso_10 ? 'Sí' : 'No',
+      'En Uso (ccosto)': p.en_uso_ccosto_10 ? 'Sí' : 'No',
       'Valor Por Defecto': p.valorpordefecto_10,
       'Orden': p.orden_10 ?? ''
     }));
@@ -421,9 +428,21 @@ const ProductoAseoView: React.FC = () => {
                     id="enuso"
                     checked={enuso}
                     onChange={(e) => setEnuso(e.target.checked)}
-                    aria-label="Producto en uso"
+                    aria-label="Producto en uso para asignación por máquina"
                   />
-                  En Uso
+                  En uso (máquinas)
+                </label>
+              </div>
+              <div className="form-group checkbox-group">
+                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    id="en-uso-ccosto"
+                    checked={enUsoCcosto}
+                    onChange={(e) => setEnUsoCcosto(e.target.checked)}
+                    aria-label="Producto en uso para asignación por centro de costo"
+                  />
+                  En uso (centro de costo)
                 </label>
               </div>
             </div>
@@ -515,7 +534,10 @@ const ProductoAseoView: React.FC = () => {
                 UNIDAD DE MEDIDA {getSortIndicator('um_10')}
               </th>
               <th onClick={() => handleSort('enuso_10')} className="sortable" style={{ cursor: 'pointer' }}>
-                EN USO {getSortIndicator('enuso_10')}
+                EN USO MÁQ. {getSortIndicator('enuso_10')}
+              </th>
+              <th onClick={() => handleSort('en_uso_ccosto_10')} className="sortable" style={{ cursor: 'pointer' }}>
+                EN USO CCOSTO {getSortIndicator('en_uso_ccosto_10')}
               </th>
               <th onClick={() => handleSort('valorpordefecto_10')} className="sortable" style={{ cursor: 'pointer' }}>
                 VALOR POR DEFECTO {getSortIndicator('valorpordefecto_10')}
@@ -528,10 +550,10 @@ const ProductoAseoView: React.FC = () => {
           </thead>
           <tbody>
             {loading && productos.length === 0 ? (
-              <tr><td colSpan={7}>Cargando...</td></tr>
+              <tr><td colSpan={8}>Cargando...</td></tr>
             ) : currentProductos.length === 0 ? (
               <tr>
-                <td colSpan={7} className="no-data">
+                <td colSpan={8} className="no-data">
                   {searchTerm || soloActivos || soloInactivos
                     ? '📋 No se encontraron productos con los filtros aplicados'
                     : '📋 No hay productos registrados'}
@@ -545,7 +567,14 @@ const ProductoAseoView: React.FC = () => {
                   <td>{producto.um_10}</td>
                   <td>
                     <span className={`status-badge ${producto.enuso_10 ? 'active' : 'inactive'}`}>
-                      {producto.enuso_10 ? 'Activo' : 'Inactivo'}
+                      {producto.enuso_10 ? 'Sí' : 'No'}
+                    </span>
+                  </td>
+                  <td>
+                    <span
+                      className={`status-badge ${producto.en_uso_ccosto_10 ? 'active' : 'inactive'}`}
+                    >
+                      {producto.en_uso_ccosto_10 ? 'Sí' : 'No'}
                     </span>
                   </td>
                   <td>{producto.valorpordefecto_10}</td>

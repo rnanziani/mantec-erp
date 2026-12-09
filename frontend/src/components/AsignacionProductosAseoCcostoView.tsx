@@ -193,7 +193,13 @@ const AsignacionProductosAseoCcostoView: React.FC = () => {
         const productosMapeados = data.data.map((producto: any) => ({
           id_producto: producto.idproductoaseo_10 || producto.id_producto,
           nombre_producto: producto.productoaseo_10 || producto.nombre_producto,
-          activo: producto.enuso_10 !== undefined ? producto.enuso_10 : (producto.activo !== undefined ? producto.activo : true)
+          // Solo productos marcados para centro de costo (independiente de enuso_10 / máquinas)
+          activo:
+            producto.en_uso_ccosto_10 !== undefined
+              ? Boolean(producto.en_uso_ccosto_10)
+              : producto.activo !== undefined
+                ? Boolean(producto.activo)
+                : false,
         }));
         console.log('Productos cargados:', productosMapeados.length);
         setProductos(productosMapeados);
@@ -782,7 +788,7 @@ const AsignacionProductosAseoCcostoView: React.FC = () => {
                 borderRadius: '4px',
                 backgroundColor: '#f8f9fa'
               }}>
-                No hay productos activos disponibles.
+                No hay productos marcados para centro de costo. Actívelos en Productos de Aseo.
               </div>
             ) : (
               <div style={{ 
