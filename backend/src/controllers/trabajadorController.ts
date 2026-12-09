@@ -17,10 +17,15 @@ interface Trabajador {
 }
 
 /**
- * Obtener todos los trabajadores con información de cargo y empresa
+ * Obtener trabajadores con cargo y empresa.
+ * Query: ?activo=1 → solo estado_06 = true (combos operativos).
  */
 export const getAllTrabajadores = async (req: Request, res: Response): Promise<void> => {
   try {
+    const soloActivos =
+      String(req.query.activo || '') === '1' ||
+      String(req.query.activo || '').toLowerCase() === 'true';
+
     const query = `
       SELECT 
         t.idtrabajador_06,
@@ -36,6 +41,7 @@ export const getAllTrabajadores = async (req: Request, res: Response): Promise<v
       FROM tbl_06_trabajador t
       LEFT JOIN tbl_14_cargo c ON t.idcargo_06 = c.idcargo_14
       LEFT JOIN tbl_15_empresas e ON t.idempresa_06 = e.idempresa_15
+      ${soloActivos ? 'WHERE t.estado_06 = true' : ''}
       ORDER BY t.apaterno_06 ASC, t.amaterno_06 ASC, t.nombre_06 ASC
     `;
 

@@ -2,9 +2,9 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import './BodegaView.css';
 import './ConsumoInsumoView.css';
 import Pagination from './shared/Pagination';
+import SearchableSelect from './shared/SearchableSelect';
 import { showDeleteConfirm, showError, showSuccess } from '../utils/swal';
 import { exportToExcel } from '../utils/exportUtils';
-import { filtrarTrabajadoresPorApellido } from '../utils/trabajadorSearch';
 import { apiFetch, apiUrl } from '../lib/apiClient';
 import { changeKeepingCaret } from '../hooks/useCaretTransform';
 
@@ -34,6 +34,7 @@ interface Maquina {
   ppu_11: string;
   numinterno_11: string;
   descripcion_11: string;
+  estado_11?: boolean;
 }
 
 interface Trabajador {
@@ -42,6 +43,17 @@ interface Trabajador {
   nombre_06: string;
   apaterno_06?: string;
   amaterno_06?: string;
+  estado_06?: boolean;
+}
+
+function etiquetaMaquina(m: Maquina): string {
+  return [m.ppu_11, m.numinterno_11, m.descripcion_11 ? `(${m.descripcion_11})` : null]
+    .filter(Boolean)
+    .join(' — ');
+}
+
+function nombreTrabajador(t: Trabajador): string {
+  return `${t.apaterno_06 || ''} ${t.amaterno_06 || ''} ${t.nombre_06 || ''}`.trim();
 }
 
 interface Categoria {
@@ -71,8 +83,8 @@ interface ApiResponse<T = unknown> {
 }
 
 const API_URL = apiUrl('/cargo-maquinas');
-const MAQUINAS_URL = apiUrl('/maquinas');
-const TRABAJADORES_URL = apiUrl('/trabajadores');
+const MAQUINAS_URL = apiUrl('/maquinas?activo=1');
+const TRABAJADORES_URL = apiUrl('/trabajadores?activo=1');
 const INSUMOS_URL = apiUrl('/insumos');
 const CATEGORIAS_URL = apiUrl('/categorias');
 
@@ -109,8 +121,6 @@ const CargoMaquinaView: React.FC = () => {
     new Date().toISOString().split('T')[0]
   );
 
-  const [buscarPatente, setBuscarPatente] = useState('');
-  const [buscarApellido, setBuscarApellido] = useState('');
   const [idMaquina, setIdMaquina] = useState('');
   const [idTrabajador, setIdTrabajador] = useState('');
   const [fecha, setFecha] = useState(new Date().toISOString().split('T')[0]);
@@ -174,20 +184,25 @@ const CargoMaquinaView: React.FC = () => {
       .catch(() => {});
   }, [fetchRegistros]);
 
-  const maquinasFiltradas = useMemo(() => {
-    if (!buscarPatente.trim()) return maquinas;
-    const q = buscarPatente.toLowerCase();
-    return maquinas.filter(
-      (m) =>
-        m.ppu_11?.toLowerCase().includes(q) ||
-        m.numinterno_11?.toLowerCase().includes(q) ||
-        m.descripcion_11?.toLowerCase().includes(q)
-    );
-  }, [maquinas, buscarPatente]);
+  const maquinaOptions = useMemo(
+    () =>
+      [...maquinas]
+        .filter((m) => m.estado_11 !== false)
+        .map((m) => ({ value: String(m.idmaquina_11), label: etiquetaMaquina(m) }))
+        .sort((a, b) => a.label.localeCompare(b.label, 'es', { numeric: true })),
+    [maquinas]
+  );
 
-  const trabajadoresFiltrados = useMemo(
-    () => filtrarTrabajadoresPorApellido(trabajadores, buscarApellido),
-    [trabajadores, buscarApellido]
+  const trabajadorOptions = useMemo(
+    () =>
+      [...trabajadores]
+        .filter((t) => t.estado_06 !== false)
+        .map((t) => ({
+          value: String(t.idtrabajador_06),
+          label: [nombreTrabajador(t), t.ruttrabajador_06].filter(Boolean).join(' — '),
+        }))
+        .sort((a, b) => a.label.localeCompare(b.label, 'es')),
+    [trabajadores]
   );
 
   const processedRegistros = useMemo(() => {
@@ -250,8 +265,6 @@ const CargoMaquinaView: React.FC = () => {
 
   const resetForm = () => {
     setEditingId(null);
-    setBuscarPatente('');
-    setBuscarApellido('');
     setIdMaquina('');
     setIdTrabajador('');
     setFecha(new Date().toISOString().split('T')[0]);
@@ -300,10 +313,6 @@ const CargoMaquinaView: React.FC = () => {
     setFecha(d.toISOString().split('T')[0]);
     setHora(d.toTimeString().slice(0, 5));
     setObservacion(maestro.observacion_38 || '');
-    const maq = maquinas.find((m) => m.idmaquina_11 === maestro.idmaquina_38);
-    if (maq) setBuscarPatente(maq.ppu_11 || maq.numinterno_11 || '');
-    const trab = trabajadores.find((t) => t.idtrabajador_06 === maestro.idtrabajador_38);
-    if (trab) setBuscarApellido(trab.apaterno_06 || '');
     setDetalles(
       dets.length
         ? dets.map((det) => {
@@ -517,100 +526,38 @@ const CargoMaquinaView: React.FC = () => {
         <div className="form-container">
           <h3>{editingId ? '✏️ Editar Cargo Máquina' : '➕ Nuevo Cargo Máquina'}</h3>
           <form ref={formRef} onSubmit={handleGuardar}>
-            <div className="form-row consumo-form-row-4">
+            <div className="form-row consumo-form-row-fecha">
               <div className="form-group">
-                <label htmlFor="buscar-patente">Buscar Por Patente</label>
-                <input
-                  type="text"
-                  id="buscar-patente"
-                  className="form-input"
-                  value={buscarPatente}
-                  onChange={(e) => changeKeepingCaret(e, setBuscarPatente)}
-                  placeholder="PATENTE O NÚM. INTERNO"
-                  style={{ textTransform: 'uppercase' }}
+                <label htmlFor="cargo-maquina">Máquina *</label>
+                <SearchableSelect
+                  id="cargo-maquina"
+                  value={idMaquina}
+                  onChange={setIdMaquina}
+                  options={maquinaOptions}
+                  placeholder="Patente o interno..."
+                  required
+                  aria-label="Buscar o seleccionar máquina"
+                  emptyMessage={
+                    maquinas.length === 0 ? 'Cargando máquinas...' : 'No se encontraron máquinas'
+                  }
                 />
-                <small className="form-tip">
-                  💡 Tip: Escriba patente, número interno o descripción para filtrar máquinas.
-                </small>
               </div>
               <div className="form-group">
-                <label>Seleccionar Máquina *</label>
-                <div className="ccosto-list" role="listbox" aria-label="Lista de máquinas">
-                  {maquinasFiltradas.length > 0 ? (
-                    maquinasFiltradas.map((m) => (
-                      <div
-                        key={m.idmaquina_11}
-                        role="option"
-                        tabIndex={0}
-                        aria-selected={idMaquina === String(m.idmaquina_11)}
-                        onClick={() => setIdMaquina(String(m.idmaquina_11))}
-                        onKeyDown={(e) =>
-                          e.key === 'Enter' && setIdMaquina(String(m.idmaquina_11))
-                        }
-                        className={`ccosto-list-item ${idMaquina === String(m.idmaquina_11) ? 'selected' : ''}`}
-                      >
-                        <strong>{m.ppu_11 || m.numinterno_11}</strong>
-                        {m.descripcion_11 ? ` — ${m.descripcion_11}` : ''}
-                      </div>
-                    ))
-                  ) : (
-                    <div className="ccosto-list-empty">
-                      {maquinas.length === 0 ? 'Cargando máquinas...' : 'No se encontraron máquinas'}
-                    </div>
-                  )}
-                </div>
-              </div>
-              <div className="form-group">
-                <label htmlFor="buscar-trabajador">Buscar Trabajador Por Apellido</label>
-                <input
-                  type="text"
-                  id="buscar-trabajador"
-                  className="form-input"
-                  value={buscarApellido}
-                  onChange={(e) => changeKeepingCaret(e, setBuscarApellido)}
-                  placeholder="EJ: GONZALEZ O GONZALEZ PEREZ"
-                  style={{ textTransform: 'uppercase' }}
+                <label htmlFor="cargo-trabajador">Trabajador *</label>
+                <SearchableSelect
+                  id="cargo-trabajador"
+                  value={idTrabajador}
+                  onChange={setIdTrabajador}
+                  options={trabajadorOptions}
+                  placeholder="Apellido, nombre o RUT..."
+                  required
+                  aria-label="Buscar o seleccionar trabajador"
+                  emptyMessage={
+                    trabajadores.length === 0
+                      ? 'Cargando trabajadores...'
+                      : 'No se encontraron trabajadores'
+                  }
                 />
-                <small className="form-tip">
-                  💡 Tip: Una palabra busca por apellido paterno primero, luego materno.
-                </small>
-              </div>
-              <div className="form-group">
-                <label>Seleccionar Trabajador *</label>
-                <div className="ccosto-list" role="listbox" aria-label="Lista de trabajadores">
-                  {trabajadoresFiltrados.length > 0 ? (
-                    trabajadoresFiltrados.map((trab) => (
-                      <div
-                        key={trab.idtrabajador_06}
-                        role="option"
-                        tabIndex={0}
-                        aria-selected={idTrabajador === String(trab.idtrabajador_06)}
-                        onClick={() => setIdTrabajador(String(trab.idtrabajador_06))}
-                        onKeyDown={(e) =>
-                          e.key === 'Enter' && setIdTrabajador(String(trab.idtrabajador_06))
-                        }
-                        className={`ccosto-list-item ${idTrabajador === String(trab.idtrabajador_06) ? 'selected' : ''}`}
-                      >
-                        <strong>
-                          {trab.apaterno_06 || ''} {trab.amaterno_06 || ''}
-                        </strong>{' '}
-                        {trab.nombre_06 || ''}
-                        {trab.ruttrabajador_06 ? (
-                          <span style={{ fontSize: '0.9em', opacity: 0.85 }}>
-                            {' '}
-                            — {trab.ruttrabajador_06}
-                          </span>
-                        ) : null}
-                      </div>
-                    ))
-                  ) : (
-                    <div className="ccosto-list-empty">
-                      {trabajadores.length === 0
-                        ? 'Cargando trabajadores...'
-                        : 'No se encontraron trabajadores'}
-                    </div>
-                  )}
-                </div>
               </div>
             </div>
 
