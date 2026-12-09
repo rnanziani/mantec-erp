@@ -77,6 +77,7 @@ interface Maquina {
   numinterno_11: string;
   ppu_11: string;
   descripcion_11: string;
+  estado_11?: boolean;
 }
 
 interface Marca {
@@ -161,7 +162,7 @@ const TransaccionView: React.FC = () => {
   const UBICACIONES_URL = apiUrl('/bodegas');
   const TIPOS_URL = apiUrl('/tipos-transaccion');
   const TECNICOS_URL = apiUrl('/tecnicos');
-  const MAQUINAS_URL = apiUrl('/maquinas');
+  const MAQUINAS_URL = apiUrl('/maquinas?activo=1');
   const MARCAS_URL = apiUrl('/marcas');
   const TIPOS_COMP_URL = apiUrl('/tipos-comp-alternador');
   const EXISTENCIAS_URL = apiUrl('/existencias');
@@ -396,6 +397,7 @@ const TransaccionView: React.FC = () => {
   const filtroMaquinaOptions = useMemo(
     () =>
       [...maquinas]
+        .filter((m) => m.estado_11 !== false)
         .map((m) => ({
           value: String(m.idmaquina_11),
           label: [m.numinterno_11 || m.idmaquina_11, m.ppu_11 ? `(${m.ppu_11})` : null, m.descripcion_11]
@@ -422,6 +424,7 @@ const TransaccionView: React.FC = () => {
   const maquinaFormOptions = useMemo(
     () =>
       [...maquinas]
+        .filter((m) => m.estado_11 !== false)
         .map((m) => ({
           value: String(m.idmaquina_11),
           label: [m.ppu_11, m.numinterno_11, m.descripcion_11 ? `(${m.descripcion_11})` : null]
