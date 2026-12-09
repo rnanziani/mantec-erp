@@ -454,7 +454,14 @@ const NeumaticoView: React.FC = () => {
 
   const handleUpdate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedMarca || editingId === null) return;
+    if (editingId === null) {
+      await showError('Edición', 'No hay neumático seleccionado para actualizar');
+      return;
+    }
+    if (!selectedMarca) {
+      await showError('Validación', 'Debe seleccionar una marca del catálogo');
+      return;
+    }
     if (parsePrecioForm() === false) {
       await showError('Precio', 'Ingrese un precio válido (≥ 0) o déjelo vacío');
       return;
@@ -473,6 +480,7 @@ const NeumaticoView: React.FC = () => {
           codigo_proveedor_31: body.codigo_proveedor_31,
           modelo_31: body.modelo_31,
           medida_31: body.medida_31,
+          precio_compra_31: body.precio_compra_31 ?? null,
           bloquea_ocupacion_31: !sinNumero,
         }),
       });
@@ -482,7 +490,7 @@ const NeumaticoView: React.FC = () => {
         resetForm();
         await showSuccess('¡Éxito!', 'Neumático actualizado exitosamente');
       } else {
-        await showError('Error', data.error || 'Error al actualizar el neumático');
+        await showError('Error', data.error || data.message || 'Error al actualizar el neumático');
       }
     } catch (err) {
       await showError('Error', 'Error al actualizar el neumático');
