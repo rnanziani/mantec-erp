@@ -28,6 +28,9 @@ type SortConfig = {
   direction: 'asc' | 'desc';
 };
 
+/** Contexto de habilitación: máquinas (enuso_10) o centro de costo (en_uso_ccosto_10). */
+type TipoUsoProducto = 'maquina' | 'ccosto';
+
 const ProductoAseoView: React.FC = () => {
   const formRef = React.useRef<HTMLFormElement>(null);
   const [productos, setProductos] = useState<ProductoAseo[]>([]);
@@ -44,8 +47,10 @@ const ProductoAseoView: React.FC = () => {
   const [orden, setOrden] = useState<number | null>(null);
 
   const [searchTerm, setSearchTerm] = useState<string>('');
+  const [tipoUso, setTipoUso] = useState<TipoUsoProducto>('maquina');
   const [soloActivos, setSoloActivos] = useState<boolean>(true);
   const [soloInactivos, setSoloInactivos] = useState<boolean>(false);
+  const [togglingId, setTogglingId] = useState<number | null>(null);
 
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [itemsPerPage] = useState<number>(10);
@@ -59,7 +64,10 @@ const ProductoAseoView: React.FC = () => {
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchTerm, soloActivos, soloInactivos]);
+  }, [searchTerm, soloActivos, soloInactivos, tipoUso]);
+
+  const flagActivoDe = (p: ProductoAseo): boolean =>
+    tipoUso === 'maquina' ? Boolean(p.enuso_10) : Boolean(p.en_uso_ccosto_10);
 
   const fetchProductos = async () => {
     try {
@@ -89,20 +97,22 @@ const ProductoAseoView: React.FC = () => {
   };
 
   const filteredAndSortedProductos = useMemo(() => {
-    let filtered = productos.filter(producto => {
-      const matchesSearch = !searchTerm ||
+    let filtered = productos.filter((producto) => {
+      const matchesSearch =
+        !searchTerm ||
         producto.productoaseo_10.toLowerCase().includes(searchTerm.toLowerCase()) ||
         producto.um_10.toLowerCase().includes(searchTerm.toLowerCase());
+
+      const activoEnContexto =
+        tipoUso === 'maquina' ? producto.enuso_10 === true : producto.en_uso_ccosto_10 === true;
 
       let matchesStatus = true;
       if (soloActivos && soloInactivos) {
         matchesStatus = true;
       } else if (soloActivos) {
-        matchesStatus = producto.enuso_10 === true;
+        matchesStatus = activoEnContexto;
       } else if (soloInactivos) {
-        matchesStatus = producto.enuso_10 === false;
-      } else {
-        matchesStatus = true;
+        matchesStatus = !activoEnContexto;
       }
 
       return matchesSearch && matchesStatus;
@@ -125,7 +135,7 @@ const ProductoAseoView: React.FC = () => {
     });
 
     return filtered;
-  }, [productos, searchTerm, soloActivos, soloInactivos, sortConfig]);
+  }, [productos, searchTerm, soloActivos, soloInactivos, sortConfig, tipoUso]);
 
   const indexOfLastItem = currentPage * itemsPerPage;
   const indexOfFirstItem = indexOfLastItem - itemsPerPage;
@@ -247,6 +257,43 @@ const ProductoAseoView: React.FC = () => {
       await showError('Error', errorMessage);
       setError(errorMessage);
       console.error('Error al actualizar producto:', err);
+    }
+  };
+
+  /** Habilita/deshabilita el flag del contexto actual (máquinas o ccosto). */
+  const handleToggleUsoContexto = async (producto: ProductoAseo) => {
+    const nuevo = !flagActivoDe(producto);
+    const etiqueta = tipoUso === 'maquina' ? 'máquinas' : 'centro de costo';
+    try {
+      setTogglingId(producto.idproductoaseo_10);
+      setError('');
+      const body =
+        tipoUso === 'maquina'
+          ? { enuso_10: nuevo }
+          : { en_uso_ccosto_10: nuevo };
+      const response = await fetch(`${API_URL}/${producto.idproductoaseo_10}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      const data: ApiResponse = await response.json();
+      if (!response.ok || !data.success) {
+        await showError(
+          'No se pudo cambiar',
+          data.error || data.message || `Error al ${nuevo ? 'habilitar' : 'deshabilitar'} para ${etiqueta}`
+        );
+        return;
+      }
+      await fetchProductos();
+      await showSuccess(
+        nuevo ? 'Habilitado' : 'Deshabilitado',
+        `${producto.productoaseo_10} ${nuevo ? 'activo' : 'inactivo'} para ${etiqueta}.`
+      );
+    } catch (err) {
+      await showError('Error', 'Error de conexión al cambiar el estado');
+      console.error(err);
+    } finally {
+      setTogglingId(null);
     }
   };
 
@@ -472,11 +519,60 @@ const ProductoAseoView: React.FC = () => {
       )}
 
       <div className="form-container" style={{ marginBottom: '20px' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', flexWrap: 'wrap', gap: '10px' }}>
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            marginBottom: '12px',
+            flexWrap: 'wrap',
+            gap: '10px',
+          }}
+        >
           <div style={{ color: '#6c757d', fontSize: '14px' }}>
             Mostrando {currentProductos.length} de {filteredAndSortedProductos.length} registros
+            {tipoUso === 'maquina' ? ' (contexto máquinas)' : ' (contexto centro de costo)'}
+          </div>
+          <div
+            className="producto-aseo-tipo-toggle"
+            role="group"
+            aria-label="Contexto de uso del producto"
+            style={{ display: 'flex', flexWrap: 'wrap', gap: '0' }}
+          >
+            <button
+              type="button"
+              className={`btn-secondary${tipoUso === 'maquina' ? ' producto-aseo-tipo-activo' : ''}`}
+              aria-pressed={tipoUso === 'maquina'}
+              onClick={() => setTipoUso('maquina')}
+              style={{
+                borderRadius: '6px 0 0 6px',
+                backgroundColor: tipoUso === 'maquina' ? '#0d6efd' : undefined,
+                color: tipoUso === 'maquina' ? '#fff' : undefined,
+                borderColor: tipoUso === 'maquina' ? '#0d6efd' : undefined,
+              }}
+            >
+              Productos máquinas
+            </button>
+            <button
+              type="button"
+              className={`btn-secondary${tipoUso === 'ccosto' ? ' producto-aseo-tipo-activo' : ''}`}
+              aria-pressed={tipoUso === 'ccosto'}
+              onClick={() => setTipoUso('ccosto')}
+              style={{
+                borderRadius: '0 6px 6px 0',
+                backgroundColor: tipoUso === 'ccosto' ? '#0d6efd' : undefined,
+                color: tipoUso === 'ccosto' ? '#fff' : undefined,
+                borderColor: tipoUso === 'ccosto' ? '#0d6efd' : undefined,
+              }}
+            >
+              Productos centro de costo
+            </button>
           </div>
         </div>
+        <p style={{ margin: '0 0 10px', fontSize: '0.85rem', color: '#6c757d' }}>
+          Filtro Activos/Inactivos y el botón ON/OFF aplican solo al contexto seleccionado
+          {tipoUso === 'maquina' ? ' (asignación por máquina).' : ' (asignación por centro de costo).'}
+        </p>
         <div style={{ display: 'flex', gap: '15px', flexWrap: 'wrap', alignItems: 'center' }}>
           <div className="checkbox-group" style={{ display: 'flex', gap: '15px', alignItems: 'center' }}>
             <label style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
@@ -488,7 +584,7 @@ const ProductoAseoView: React.FC = () => {
                   if (e.target.checked && soloInactivos) setSoloInactivos(false);
                   setCurrentPage(1);
                 }}
-                aria-label="Solo activos"
+                aria-label="Solo activos en el contexto seleccionado"
               />
               Solo Activos
             </label>
@@ -501,20 +597,27 @@ const ProductoAseoView: React.FC = () => {
                   if (e.target.checked && soloActivos) setSoloActivos(false);
                   setCurrentPage(1);
                 }}
-                aria-label="Solo inactivos"
+                aria-label="Solo inactivos en el contexto seleccionado"
               />
               Solo Inactivos
             </label>
           </div>
           <input
             type="text"
-            placeholder="🔍 Buscar por nombre o unidad..."
+            placeholder="Buscar por nombre o unidad..."
             value={searchTerm}
             onChange={(e) => {
               setSearchTerm(e.target.value);
               setCurrentPage(1);
             }}
-            style={{ flex: 1, minWidth: '200px', padding: '10px', fontSize: '14px', borderRadius: '4px', border: '1px solid #ced4da' }}
+            style={{
+              flex: 1,
+              minWidth: '200px',
+              padding: '10px',
+              fontSize: '14px',
+              borderRadius: '4px',
+              border: '1px solid #ced4da',
+            }}
             aria-label="Buscar producto"
           />
         </div>
@@ -533,10 +636,24 @@ const ProductoAseoView: React.FC = () => {
               <th onClick={() => handleSort('um_10')} className="sortable" style={{ cursor: 'pointer' }}>
                 UNIDAD DE MEDIDA {getSortIndicator('um_10')}
               </th>
-              <th onClick={() => handleSort('enuso_10')} className="sortable" style={{ cursor: 'pointer' }}>
+              <th
+                onClick={() => handleSort('enuso_10')}
+                className="sortable"
+                style={{
+                  cursor: 'pointer',
+                  backgroundColor: tipoUso === 'maquina' ? 'rgba(13, 110, 253, 0.12)' : undefined,
+                }}
+              >
                 EN USO MÁQ. {getSortIndicator('enuso_10')}
               </th>
-              <th onClick={() => handleSort('en_uso_ccosto_10')} className="sortable" style={{ cursor: 'pointer' }}>
+              <th
+                onClick={() => handleSort('en_uso_ccosto_10')}
+                className="sortable"
+                style={{
+                  cursor: 'pointer',
+                  backgroundColor: tipoUso === 'ccosto' ? 'rgba(13, 110, 253, 0.12)' : undefined,
+                }}
+              >
                 EN USO CCOSTO {getSortIndicator('en_uso_ccosto_10')}
               </th>
               <th onClick={() => handleSort('valorpordefecto_10')} className="sortable" style={{ cursor: 'pointer' }}>
@@ -580,10 +697,46 @@ const ProductoAseoView: React.FC = () => {
                   <td>{producto.valorpordefecto_10}</td>
                   <td>{producto.orden_10 ?? '-'}</td>
                   <td className="actions">
-                    <button className="btn-edit" onClick={() => startEdit(producto)} title="Editar" aria-label="Editar producto">
+                    <button
+                      type="button"
+                      className="btn-edit"
+                      onClick={() => void handleToggleUsoContexto(producto)}
+                      disabled={togglingId === producto.idproductoaseo_10}
+                      title={
+                        flagActivoDe(producto)
+                          ? `Deshabilitar para ${tipoUso === 'maquina' ? 'máquinas' : 'ccosto'}`
+                          : `Habilitar para ${tipoUso === 'maquina' ? 'máquinas' : 'ccosto'}`
+                      }
+                      aria-label={
+                        flagActivoDe(producto)
+                          ? 'Deshabilitar en el contexto actual'
+                          : 'Habilitar en el contexto actual'
+                      }
+                      style={{
+                        backgroundColor: flagActivoDe(producto) ? '#198754' : '#6c757d',
+                        minWidth: '2.2rem',
+                      }}
+                    >
+                      {togglingId === producto.idproductoaseo_10
+                        ? '…'
+                        : flagActivoDe(producto)
+                          ? 'ON'
+                          : 'OFF'}
+                    </button>
+                    <button
+                      className="btn-edit"
+                      onClick={() => startEdit(producto)}
+                      title="Editar"
+                      aria-label="Editar producto"
+                    >
                       ✏️
                     </button>
-                    <button className="btn-delete" onClick={() => handleDelete(producto.idproductoaseo_10)} title="Eliminar" aria-label="Eliminar producto">
+                    <button
+                      className="btn-delete"
+                      onClick={() => handleDelete(producto.idproductoaseo_10)}
+                      title="Eliminar"
+                      aria-label="Eliminar producto"
+                    >
                       🗑️
                     </button>
                   </td>
