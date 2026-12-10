@@ -1744,7 +1744,7 @@ const ConsumoInsumoView: React.FC = () => {
 
       <style>{`
         @media print {
-          body * { visibility: hidden !important; }
+          body:has(.acta-preview-overlay) * { visibility: hidden !important; }
           .acta-preview-overlay,
           .acta-preview-overlay * { visibility: visible !important; }
           .acta-preview-overlay {
