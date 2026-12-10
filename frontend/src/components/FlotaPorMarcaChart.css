@@ -8,6 +8,22 @@
     min-width: 0;
 }
 
+.fleet-chart-header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 10px;
+}
+
+.fleet-chart-header-text {
+    min-width: 0;
+}
+
+.fleet-chart-print-only {
+    display: none;
+}
+
 .fleet-chart-header h3 {
     margin: 0 0 4px;
     font-size: 1.1rem;
@@ -281,6 +297,64 @@
 .view-toggle button:focus-visible {
     outline: 2px solid #1f3a5f;
     outline-offset: -2px;
+}
+
+@media print {
+    @page {
+        size: A4 portrait;
+        margin: 12mm;
+    }
+
+    body * {
+        visibility: hidden;
+    }
+
+    .fleet-chart,
+    .fleet-chart * {
+        visibility: visible;
+    }
+
+    .fleet-chart {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        margin: 0;
+        border: 0;
+        padding: 0;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+    }
+
+    .fleet-chart-print-btn {
+        display: none;
+    }
+
+    .fleet-chart-print-only {
+        display: block;
+    }
+
+    .fleet-chart-hero {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+        gap: 28px;
+    }
+
+    .fleet-chart-stats {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+
+    .fleet-chart-table-wrap {
+        overflow: visible;
+    }
+
+    .fleet-chart-table {
+        min-width: 0;
+    }
+
+    .fleet-chart-stacks,
+    .fleet-chart-table-wrap {
+        break-inside: avoid;
+    }
 }
 
 @media (min-width: 768px) {

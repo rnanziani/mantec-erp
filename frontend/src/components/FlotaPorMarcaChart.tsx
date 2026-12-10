@@ -27,7 +27,8 @@ export function normalizarTexto(s?: string | null, vacio = 'Sin dato'): string {
 }
 
 const formatPct = (n: number) => `${n.toLocaleString('es-CL', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;
-const formatAno = (n: number | null) => (n === null ? '—' : n.toLocaleString('es-CL', { maximumFractionDigits: 1 }));
+const formatAno = (n: number | null) =>
+  n === null ? '—' : n.toLocaleString('es-CL', { maximumFractionDigits: 1, useGrouping: false });
 
 export function resumirPorMarca(maquinas: MaquinaResumen[]): ResumenMarca[] {
   const grupos = new Map<string, number[]>();
@@ -109,8 +110,16 @@ const FlotaPorMarcaChart: React.FC<Props> = ({ maquinas, descripcionFiltros }) =
   return (
     <section className="fleet-chart" aria-label="Composición de la flota por marca">
       <header className="fleet-chart-header">
-        <h3>Composición de la flota por marca</h3>
-        <p>{total} máquinas · {descripcionFiltros || 'Sin filtros'}</p>
+        <div className="fleet-chart-header-text">
+          <h3>Composición de la flota por marca</h3>
+          <p>{total} máquinas · {descripcionFiltros || 'Sin filtros'}</p>
+          <p className="fleet-chart-print-only">
+            Generado el {new Date().toLocaleString('es-CL', { dateStyle: 'short', timeStyle: 'short' })} · Mantec ERP
+          </p>
+        </div>
+        <button type="button" className="btn-secondary fleet-chart-print-btn" onClick={() => window.print()}>
+          🖨️ Imprimir / PDF
+        </button>
       </header>
 
       <div className="fleet-chart-hero">
