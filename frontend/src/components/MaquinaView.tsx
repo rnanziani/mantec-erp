@@ -4,7 +4,8 @@ import Pagination from './shared/Pagination';
 import './BodegaView.css';
 import { apiUrl, openAuthenticatedBlob } from '../lib/apiClient';
 import { changeKeepingCaret } from '../hooks/useCaretTransform';
-import { exportToExcel } from '../utils/exportUtils';
+import { exportToExcelSheets } from '../utils/exportUtils';
+import FlotaPorMarcaChart, { resumirPorMarca } from './FlotaPorMarcaChart';
 
 interface Maquina {
   idmaquina_11: number;
@@ -69,6 +70,7 @@ const MaquinaView: React.FC = () => {
   const [itemsPerPage] = useState<number>(10);
   const [showPreview, setShowPreview] = useState(false);
   const [generandoPdf, setGenerandoPdf] = useState(false);
+  const [vista, setVista] = useState<'listado' | 'grafico'>('listado');
 
   const API_URL = apiUrl('/maquinas');
   const EMPRESAS_URL = apiUrl('/empresas');
@@ -440,7 +442,21 @@ const MaquinaView: React.FC = () => {
       Empresa: m.nombre_empresa || '',
       Estado: m.estado_11 ? 'Activa' : 'Inactiva',
     }));
-    exportToExcel(filas, `reporte-maquinas-${new Date().toISOString().slice(0, 10)}`, 'Máquinas');
+    const porMarca = resumirPorMarca(processedMaquinas).map((r) => ({
+      Marca: r.marca,
+      Unidades: r.unidades,
+      '% flota': Number(r.porcentaje.toFixed(1)),
+      'Año promedio': r.anoPromedio === null ? '' : Number(r.anoPromedio.toFixed(1)),
+      'Año mínimo': r.anoMin ?? '',
+      'Año máximo': r.anoMax ?? '',
+    }));
+    exportToExcelSheets(
+      [
+        { name: 'Máquinas', data: filas },
+        { name: 'Por marca', data: porMarca },
+      ],
+      `reporte-maquinas-${new Date().toISOString().slice(0, 10)}`
+    );
   };
 
   const totalActivas = processedMaquinas.filter((m) => m.estado_11).length;
@@ -872,6 +888,22 @@ const MaquinaView: React.FC = () => {
             <span className="maquina-filters-count" aria-live="polite">
               {processedMaquinas.length} de {maquinas.length}
             </span>
+            <div className="view-toggle" role="group" aria-label="Tipo de vista">
+              <button
+                type="button"
+                aria-pressed={vista === 'listado'}
+                onClick={() => setVista('listado')}
+              >
+                Listado
+              </button>
+              <button
+                type="button"
+                aria-pressed={vista === 'grafico'}
+                onClick={() => setVista('grafico')}
+              >
+                Gráfico por marca
+              </button>
+            </div>
             {hayFiltrosActivos && (
               <button
                 type="button"
@@ -886,6 +918,10 @@ const MaquinaView: React.FC = () => {
         </div>
       </div>
 
+      {vista === 'grafico' ? (
+        <FlotaPorMarcaChart maquinas={processedMaquinas} descripcionFiltros={descripcionFiltros} />
+      ) : (
+      <>
       <div className="table-container">
         <table className="data-table">
           <thead>
@@ -966,6 +1002,8 @@ const MaquinaView: React.FC = () => {
           itemsPerPage={itemsPerPage}
           onPageChange={setCurrentPage}
         />
+      )}
+      </>
       )}
     </div>
   );

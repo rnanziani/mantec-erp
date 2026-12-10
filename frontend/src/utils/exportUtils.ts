@@ -245,12 +245,7 @@ export const exportReporteResumenPrendasToExcel = (
   XLSX.writeFile(workbook, `${filename}.xlsx`);
 };
 
-/** Tabla de Excel: encabezado congelado, filtro y anchos automáticos. */
-export const exportToExcel = <T extends Record<string, any>>(
-  data: T[],
-  filename: string,
-  sheetName: string = 'Datos'
-): void => {
+const buildTableSheet = <T extends Record<string, any>>(data: T[]): XLSX.WorkSheet => {
   const worksheet = XLSX.utils.json_to_sheet(data);
   if (data.length > 0) {
     const range = XLSX.utils.decode_range(worksheet['!ref'] || 'A1');
@@ -264,8 +259,27 @@ export const exportToExcel = <T extends Record<string, any>>(
       return { wch: Math.min(48, Math.max(10, maxLen + 2)) };
     });
   }
+  return worksheet;
+};
+
+/** Tabla de Excel: encabezado congelado, filtro y anchos automáticos. */
+export const exportToExcel = <T extends Record<string, any>>(
+  data: T[],
+  filename: string,
+  sheetName: string = 'Datos'
+): void => {
+  exportToExcelSheets([{ name: sheetName, data }], filename);
+};
+
+/** Varias hojas con el mismo formato que `exportToExcel`. */
+export const exportToExcelSheets = (
+  sheets: Array<{ name: string; data: Record<string, any>[] }>,
+  filename: string
+): void => {
   const workbook = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(workbook, worksheet, sheetName.slice(0, 31));
+  sheets.forEach((s) => {
+    XLSX.utils.book_append_sheet(workbook, buildTableSheet(s.data), s.name.slice(0, 31));
+  });
   XLSX.writeFile(workbook, `${filename}.xlsx`);
 };
 

@@ -1,0 +1,303 @@
+.fleet-chart {
+    background: #fff;
+    border: 1px solid #e5e7eb;
+    border-radius: 12px;
+    padding: 16px;
+    margin-bottom: 20px;
+    color: #1f2937;
+    min-width: 0;
+}
+
+.fleet-chart-header h3 {
+    margin: 0 0 4px;
+    font-size: 1.1rem;
+    font-weight: 600;
+}
+
+.fleet-chart-header p {
+    margin: 0;
+    color: #6b7280;
+    font-size: 0.85rem;
+    overflow-wrap: anywhere;
+}
+
+.fleet-chart-hero {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+    align-items: center;
+    margin-top: 16px;
+}
+
+.fleet-chart-donut {
+    display: flex;
+    justify-content: center;
+}
+
+.fleet-chart-donut svg {
+    width: 100%;
+    max-width: 240px;
+    height: auto;
+}
+
+.fleet-chart-donut circle {
+    transition: opacity 0.15s ease;
+}
+
+.fleet-chart-donut svg:hover circle {
+    opacity: 0.55;
+}
+
+.fleet-chart-donut svg:hover circle:hover {
+    opacity: 1;
+}
+
+.fleet-chart-donut-total {
+    font-size: 30px;
+    font-weight: 600;
+    fill: #1f2937;
+}
+
+.fleet-chart-donut-label {
+    font-size: 11px;
+    fill: #6b7280;
+}
+
+.fleet-chart-brands {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 16px;
+    min-width: 0;
+}
+
+.fleet-chart-brand-top {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8px;
+}
+
+.fleet-chart-brand-name {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 600;
+}
+
+.fleet-chart-brand-values {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 10px;
+}
+
+.fleet-chart-brand-units {
+    color: #6b7280;
+    font-size: 0.8rem;
+}
+
+.fleet-chart-brand-pct {
+    font-size: 1.15rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+.fleet-chart-brand-lead .fleet-chart-brand-pct {
+    font-size: 1.6rem;
+    color: #1f3a5f;
+}
+
+.fleet-chart-dot {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    flex-shrink: 0;
+}
+
+.fleet-chart-bar {
+    height: 6px;
+    margin-top: 6px;
+    background: #eef0f3;
+    border-radius: 3px;
+    overflow: hidden;
+}
+
+.fleet-chart-bar span {
+    display: block;
+    height: 100%;
+    border-radius: 3px;
+}
+
+.fleet-chart-stats {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    margin: 20px 0 8px;
+    padding: 14px 0;
+    border-top: 1px solid #e5e7eb;
+    border-bottom: 1px solid #e5e7eb;
+}
+
+.fleet-chart-stats div {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.fleet-chart-stats strong {
+    font-size: 1.3rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+.fleet-chart-stats span {
+    color: #6b7280;
+    font-size: 0.78rem;
+}
+
+.fleet-chart-subtitle {
+    margin: 20px 0 10px;
+    font-size: 0.95rem;
+    font-weight: 600;
+}
+
+.fleet-chart-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    margin-bottom: 10px;
+    color: #6b7280;
+    font-size: 0.8rem;
+}
+
+.fleet-chart-legend span {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.fleet-chart-stack-row {
+    display: grid;
+    grid-template-columns: 80px minmax(0, 1fr) 36px;
+    gap: 10px;
+    align-items: center;
+    margin-bottom: 8px;
+    font-size: 0.85rem;
+}
+
+.fleet-chart-stack-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.fleet-chart-stack-bar {
+    display: flex;
+    height: 14px;
+    border-radius: 4px;
+    overflow: hidden;
+    background: #eef0f3;
+}
+
+.fleet-chart-stack-total {
+    text-align: right;
+    color: #6b7280;
+    font-variant-numeric: tabular-nums;
+}
+
+.fleet-chart-table-wrap {
+    overflow-x: auto;
+    border: 1px solid #e5e7eb;
+    border-radius: 8px;
+}
+
+.fleet-chart-table {
+    width: 100%;
+    min-width: 480px;
+    border-collapse: collapse;
+    font-size: 0.85rem;
+}
+
+.fleet-chart-table th,
+.fleet-chart-table td {
+    padding: 9px 12px;
+    text-align: right;
+    border-bottom: 1px solid #e5e7eb;
+}
+
+.fleet-chart-table th:first-child,
+.fleet-chart-table td:first-child {
+    text-align: left;
+}
+
+.fleet-chart-table th {
+    color: #6b7280;
+    font-weight: 500;
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+
+.fleet-chart-total-row td {
+    font-weight: 600;
+    background: #fafafa;
+    border-bottom: 0;
+}
+
+.fleet-chart-empty {
+    padding: 24px;
+    text-align: center;
+    color: #6b7280;
+}
+
+.view-toggle {
+    display: inline-flex;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    overflow: hidden;
+}
+
+.view-toggle button {
+    border: 0;
+    background: #fff;
+    color: #334155;
+    padding: 6px 14px;
+    font-size: 0.85rem;
+    cursor: pointer;
+}
+
+.view-toggle button + button {
+    border-left: 1px solid #cbd5e1;
+}
+
+.view-toggle button[aria-pressed='true'] {
+    background: #1f3a5f;
+    color: #fff;
+}
+
+.view-toggle button:focus-visible {
+    outline: 2px solid #1f3a5f;
+    outline-offset: -2px;
+}
+
+@media (min-width: 768px) {
+    .fleet-chart {
+        padding: 24px;
+    }
+
+    .fleet-chart-hero {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+        gap: 36px;
+    }
+
+    .fleet-chart-stats {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+
+    .fleet-chart-stack-row {
+        grid-template-columns: 110px minmax(0, 1fr) 40px;
+    }
+}
