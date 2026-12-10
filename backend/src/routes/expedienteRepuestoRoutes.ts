@@ -2,6 +2,7 @@ import { Router } from 'express';
 import {
   createExpediente,
   deleteExpediente,
+  generarFichaExpedientePDF,
   generarReportePDF,
   getAllExpedientes,
   getAuditoriaDuplicados,
@@ -20,6 +21,7 @@ router.get('/garantias', getGarantiasExpediente);
 router.get('/auditoria-duplicados', getAuditoriaDuplicados);
 router.get('/reporte/datos', getReporteDatos);
 router.get('/reporte/pdf', generarReportePDF);
+router.get('/:id/pdf', generarFichaExpedientePDF);
 router.get('/:id', getExpedienteById);
 router.post('/', createExpediente);
 router.put('/:id', updateExpediente);

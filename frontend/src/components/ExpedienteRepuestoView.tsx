@@ -6,6 +6,7 @@ import { showDeleteConfirm, showError, showSuccess } from '../utils/swal';
 import { apiFetch, apiUrl } from '../lib/apiClient';
 import { filtrarResponsablesActivos } from '../utils/responsablesEntrega';
 import { changeKeepingCaret } from '../hooks/useCaretTransform';
+import FichaExpedientePreview from './FichaExpedientePreview';
 
 type Estado =
   | 'MAQUINA_A_BODEGA'
@@ -170,6 +171,8 @@ const ExpedienteRepuestoView: React.FC = () => {
   const [obsInst, setObsInst] = useState('');
   const [origenAlta, setOrigenAlta] = useState<'CICLO' | 'STOCK_PREVIO'>('CICLO');
   const [instalarAhora, setInstalarAhora] = useState(false);
+  const [showFicha, setShowFicha] = useState(false);
+  const cerrarFicha = React.useCallback(() => setShowFicha(false), []);
 
   const origenCongelado = Boolean(editingId && estadoGuardado !== 'MAQUINA_A_BODEGA');
   const expedienteCerrado = Boolean(editingId && estadoGuardado === 'BODEGA_A_MAQUINA');
@@ -484,7 +487,17 @@ const ExpedienteRepuestoView: React.FC = () => {
     <div className="bodega-view">
       <div className="view-header">
         <h2>Tablero de expedientes</h2>
-        <div style={{ display: 'flex', gap: 8 }}>
+        <div className="view-header-actions">
+          <button
+            type="button"
+            className="btn-secondary"
+            disabled={!editingId}
+            onClick={() => setShowFicha(true)}
+            title={editingId ? 'Vista previa de la ficha guardada' : 'Abra un expediente para ver su ficha'}
+            aria-haspopup="dialog"
+          >
+            📄 Ficha
+          </button>
           <button type="button" className="btn-primary" onClick={() => { resetForm(); setShowForm(true); }}>
             + Nuevo dañado
           </button>
@@ -503,6 +516,10 @@ const ExpedienteRepuestoView: React.FC = () => {
           <button type="button" className="btn-secondary" onClick={resetForm}>Salir</button>
         </div>
       </div>
+
+      {showFicha && editingId && (
+        <FichaExpedientePreview idExpediente={editingId} onClose={cerrarFicha} />
+      )}
 
       {error && (
         <div style={{ padding: '1rem', marginBottom: '1rem', background: '#FEE2E2', color: '#991B1B', borderRadius: 8 }}>

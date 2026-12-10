@@ -1068,3 +1068,217 @@ export const generarReportePDF = async (req: Request, res: Response): Promise<vo
     }
   }
 };
+
+/** Ficha PDF de un expediente: ciclo completo + historia del viaje. */
+export const generarFichaExpedientePDF = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      res.status(400).json({ success: false, error: 'ID inválido' });
+      return;
+    }
+    const result = await pool.query(`${SELECT_ALL} WHERE e.idexpediente_86 = $1`, [id]);
+    if (result.rows.length === 0) {
+      res.status(404).json({ success: false, error: 'Expediente no encontrado' });
+      return;
+    }
+    const e = result.rows[0];
+    const hist = await pool.query(
+      `SELECT * FROM ${HIST} WHERE idexpediente_87 = $1 ORDER BY creado_en ASC, idhistorial_87 ASC`,
+      [id]
+    );
+
+    const printer = new PdfPrinter({
+      Roboto: {
+        normal: 'Helvetica',
+        bold: 'Helvetica-Bold',
+        italics: 'Helvetica-Oblique',
+        bolditalics: 'Helvetica-BoldOblique',
+      },
+    });
+
+    // Helvetica estándar (WinAnsi) no tiene la flecha →.
+    const estadoTxt = (v?: string | null) => (v ? (ESTADO_LABEL[v] || v).replace('→', '>') : '—');
+    const fecha = (v: unknown) => {
+      const iso = toDate(v);
+      return iso ? `${iso.slice(8, 10)}-${iso.slice(5, 7)}-${iso.slice(0, 4)}` : '—';
+    };
+    const fechaHora = (v: unknown) => {
+      const d = v instanceof Date ? v : new Date(String(v));
+      if (Number.isNaN(d.getTime())) return String(v ?? '—');
+      return d.toLocaleString('es-CL', {
+        timeZone: 'America/Santiago', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit',
+      });
+    };
+    const money = (v: unknown) => {
+      if (v == null || v === '') return '—';
+      const n = Number(v);
+      return Number.isFinite(n) ? `$${Math.round(n).toLocaleString('es-CL')}` : '—';
+    };
+    const txt = (v: unknown) => {
+      const s = String(v ?? '').replace(/\s+/g, ' ').trim();
+      return s || '—';
+    };
+
+    const cantidad = Number(e.cantidad_86) > 0 ? Number(e.cantidad_86) : 1;
+    const total = e.valor_reparacion_86 == null ? null : Number(e.valor_reparacion_86);
+    const unitario = total == null ? null : total / cantidad;
+    const maquina = txt([e.maquina_numinterno, e.maquina_ppu && `(${e.maquina_ppu})`, e.maquina_descripcion].filter(Boolean).join(' '));
+    const maquinaInst = txt([e.maquina_instalacion_numinterno, e.maquina_instalacion_ppu && `(${e.maquina_instalacion_ppu})`].filter(Boolean).join(' '));
+    const idx = idxEstado(e.estado_86);
+    const esStock = e.origen_alta_86 === 'STOCK_PREVIO';
+
+    const campos = (pares: Array<[string, string]>) => ({
+      table: {
+        widths: [120, '*'],
+        body: pares.map(([k, v]) => [
+          { text: k, style: 'label' },
+          { text: v, style: 'value' },
+        ]),
+      },
+      layout: {
+        hLineWidth: () => 0.5,
+        vLineWidth: () => 0,
+        hLineColor: () => '#e5e7eb',
+        paddingTop: () => 4,
+        paddingBottom: () => 4,
+      },
+      margin: [0, 0, 0, 12],
+    });
+    const seccion = (t: string) => ({ text: t.toUpperCase(), style: 'section', margin: [0, 6, 0, 4] });
+
+    const content: unknown[] = [
+      {
+        columns: [
+          { stack: [{ text: 'Folio', style: 'label' }, { text: txt(e.folio_86), style: 'folio' }] },
+          {
+            stack: [
+              { text: 'Estado actual', style: 'label', alignment: 'right' },
+              { text: estadoTxt(e.estado_86), style: 'estado', alignment: 'right' },
+              { text: esStock ? 'Origen: stock previo al sistema' : 'Origen: ciclo de daño', style: 'muted', alignment: 'right' },
+            ],
+          },
+        ],
+        margin: [0, 0, 0, 14],
+      },
+      seccion('1. Recepción del daño'),
+      campos([
+        ['Máquina', maquina],
+        ['Técnico que entrega', txt(e.tecnico_nombre)],
+        ['Responsable bodega', txt(e.responsable_nombre)],
+        ['Tipo de repuesto', txt([e.repuesto_codigo, e.repuesto_nombre].filter(Boolean).join(' — '))],
+        ['Cantidad', String(cantidad)],
+        ['Fecha / hora recepción', `${fecha(e.fecha_recepcion_86)}  ${txt(String(e.hora_86 || '').slice(0, 5))}`],
+        ['Observación', txt(e.observacion_86)],
+      ]),
+    ];
+
+    if (idx >= 1 || esStock) {
+      content.push(
+        seccion('2. Reparación'),
+        campos([
+          ['Proveedor / taller', txt(e.proveedor_nombre)],
+          ['Fecha entrega', fecha(e.fecha_entrega_proveedor_86)],
+          ['Fecha de vuelta', fecha(e.fecha_vuelta_86)],
+          ['Días en proveedor', e.dias_en_proveedor == null ? '—' : String(e.dias_en_proveedor)],
+          ['Valor unitario', money(unitario)],
+          ['Total expediente', money(total)],
+        ])
+      );
+    }
+
+    if (idx >= 3 || e.fecha_instalacion_86) {
+      content.push(
+        seccion('3. Instalación'),
+        campos([
+          ['Fecha instalación', fecha(e.fecha_instalacion_86)],
+          ['Técnico instalación', txt(e.tecnico_instalacion_nombre)],
+          ['Máquina instalación', maquinaInst],
+          ['Motivo', txt(e.motivo_86)],
+          ['Observación instalación', txt(e.observacion_instalacion_86)],
+        ])
+      );
+    }
+
+    if (hist.rows.length > 0) {
+      content.push(seccion('Historia del viaje'), {
+        table: {
+          headerRows: 1,
+          widths: [110, '*', '*'],
+          body: [
+            [
+              { text: 'Fecha y hora', style: 'th' },
+              { text: 'Desde', style: 'th' },
+              { text: 'Hacia', style: 'th' },
+            ],
+            ...hist.rows.map((h) => [
+              { text: fechaHora(h.creado_en), style: 'value' },
+              { text: estadoTxt(h.estado_anterior_87), style: 'value' },
+              { text: estadoTxt(h.estado_nuevo_87), style: 'value' },
+            ]),
+          ],
+        },
+        layout: {
+          hLineWidth: () => 0.5,
+          vLineWidth: () => 0,
+          hLineColor: () => '#e5e7eb',
+          paddingTop: () => 4,
+          paddingBottom: () => 4,
+        },
+        margin: [0, 0, 0, 12],
+      });
+    }
+
+    content.push({
+      columns: [
+        { stack: [{ canvas: [{ type: 'line', x1: 0, y1: 0, x2: 200, y2: 0, lineWidth: 0.7 }] }, { text: 'Responsable bodega', style: 'muted', margin: [0, 4, 0, 0] }] },
+        { stack: [{ canvas: [{ type: 'line', x1: 0, y1: 0, x2: 200, y2: 0, lineWidth: 0.7 }] }, { text: 'Técnico', style: 'muted', margin: [0, 4, 0, 0] }] },
+      ],
+      margin: [0, 50, 0, 0],
+      unbreakable: true,
+    });
+
+    const ahora = new Date().toLocaleString('es-CL', { timeZone: 'America/Santiago' });
+    const docDefinition: PdfDocumentDefinition = {
+      pageSize: 'A4',
+      pageOrientation: 'portrait',
+      pageMargins: [40, 70, 40, 50],
+      header: {
+        columns: [
+          { text: 'FICHA DE EXPEDIENTE DE REPUESTO', style: 'headerTitle' },
+          { text: `Generado: ${ahora}`, style: 'muted', alignment: 'right', margin: [0, 4, 0, 0] },
+        ],
+        margin: [40, 28, 40, 0],
+      },
+      footer: (currentPage: number, pageCount: number) => ({
+        text: `Mantec ERP · ${txt(e.folio_86)} · Página ${currentPage} de ${pageCount}`,
+        style: 'muted',
+        alignment: 'center',
+        margin: [0, 16, 0, 0],
+      }),
+      content,
+      styles: {
+        headerTitle: { fontSize: 13, bold: true, color: '#1f3a5f' },
+        folio: { fontSize: 20, bold: true, color: '#1f2937' },
+        estado: { fontSize: 12, bold: true, color: '#1f3a5f' },
+        section: { fontSize: 9, bold: true, color: '#1f3a5f', characterSpacing: 0.5 },
+        label: { fontSize: 8, color: '#6b7280' },
+        value: { fontSize: 9, color: '#1f2937' },
+        th: { fontSize: 8, bold: true, color: '#6b7280' },
+        muted: { fontSize: 8, color: '#6b7280' },
+      },
+      defaultStyle: { font: 'Roboto', fontSize: 9 },
+    };
+
+    const pdfDoc = printer.createPdfKitDocument(docDefinition);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename=expediente-${txt(e.folio_86).replace(/[^\w-]/g, '_')}.pdf`);
+    pdfDoc.pipe(res);
+    pdfDoc.end();
+  } catch (error) {
+    console.error('Error al generar ficha PDF de expediente:', error);
+    if (!res.headersSent) {
+      res.status(500).json({ success: false, error: 'Error al generar la ficha PDF' });
+    }
+  }
+};

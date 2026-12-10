@@ -1,0 +1,199 @@
+.ficha-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 1001;
+    display: flex;
+    background: rgba(0, 0, 0, 0.6);
+}
+
+.ficha-panel {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    max-height: 100%;
+    min-width: 0;
+    background: #eef1f5;
+}
+
+.ficha-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    padding: 12px;
+    background: #fff;
+    border-bottom: 1px solid #e5e7eb;
+}
+
+.ficha-toolbar h3 {
+    margin: 0;
+    font-size: 1rem;
+    color: #2c3e50;
+}
+
+.ficha-toolbar-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.ficha-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    padding: 12px;
+}
+
+.ficha-loading {
+    text-align: center;
+    color: #6b7280;
+    padding: 32px;
+}
+
+/* Hoja tipo A4: mismo orden y contenido que el PDF */
+.ficha-sheet {
+    max-width: 794px;
+    margin: 0 auto;
+    background: #fff;
+    border: 1px solid #e5e7eb;
+    padding: 20px 16px;
+    color: #1f2937;
+    box-sizing: border-box;
+}
+
+.ficha-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 12px;
+    padding-bottom: 14px;
+    margin-bottom: 8px;
+    border-bottom: 2px solid #1f3a5f;
+}
+
+.ficha-head > div {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.ficha-label {
+    font-size: 0.75rem;
+    color: #6b7280;
+}
+
+.ficha-folio {
+    font-size: 1.5rem;
+    color: #1f2937;
+}
+
+.ficha-estado {
+    font-size: 1.05rem;
+    color: #1f3a5f;
+}
+
+.ficha-section {
+    margin: 16px 0 6px;
+    font-size: 0.78rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #1f3a5f;
+}
+
+.ficha-fields {
+    margin: 0;
+}
+
+.ficha-field {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+    padding: 6px 0;
+    border-bottom: 1px solid #e5e7eb;
+}
+
+.ficha-field dt {
+    font-size: 0.75rem;
+    color: #6b7280;
+}
+
+.ficha-field dd {
+    margin: 0;
+    font-size: 0.9rem;
+    overflow-wrap: anywhere;
+}
+
+.ficha-table-wrap {
+    overflow-x: auto;
+}
+
+.ficha-table {
+    width: 100%;
+    min-width: 420px;
+    border-collapse: collapse;
+    font-size: 0.85rem;
+}
+
+.ficha-table th,
+.ficha-table td {
+    text-align: left;
+    padding: 6px 8px;
+    border-bottom: 1px solid #e5e7eb;
+}
+
+.ficha-table th {
+    font-size: 0.72rem;
+    color: #6b7280;
+    font-weight: 600;
+}
+
+.ficha-signatures {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 40px;
+    margin-top: 48px;
+    font-size: 0.75rem;
+    color: #6b7280;
+}
+
+.ficha-signatures span {
+    display: block;
+    max-width: 260px;
+    border-top: 1px solid #374151;
+    margin-bottom: 4px;
+}
+
+@media (min-width: 600px) {
+    .ficha-field {
+        grid-template-columns: 170px minmax(0, 1fr);
+        gap: 12px;
+    }
+
+    .ficha-signatures {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .ficha-head-right {
+        text-align: right;
+    }
+}
+
+@media (min-width: 768px) {
+    .ficha-overlay {
+        padding: 24px;
+    }
+
+    .ficha-panel {
+        border-radius: 8px;
+        overflow: hidden;
+    }
+
+    .ficha-sheet {
+        padding: 36px 40px;
+    }
+
+    .ficha-scroll {
+        padding: 24px;
+    }
+}
