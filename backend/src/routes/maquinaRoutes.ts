@@ -4,7 +4,8 @@ import {
   getMaquinaById,
   createMaquina,
   updateMaquina,
-  deleteMaquina
+  deleteMaquina,
+  getReporteMaquinasPdf
 } from '../controllers/maquinaController.js';
 
 const router = Router();
@@ -15,6 +16,12 @@ const router = Router();
  * @access  Public
  */
 router.get('/', getAllMaquinas);
+
+/**
+ * @route   GET /api/maquinas/reporte/pdf
+ * @desc    PDF del listado (ids en el orden de la vista previa)
+ */
+router.get('/reporte/pdf', getReporteMaquinasPdf);
 
 /**
  * @route   GET /api/maquinas/:id

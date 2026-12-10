@@ -2,8 +2,9 @@ import React, { useState, useEffect } from 'react';
 import { showSuccess, showError, showDeleteConfirm } from '../utils/swal';
 import Pagination from './shared/Pagination';
 import './BodegaView.css';
-import { apiUrl } from '../lib/apiClient';
+import { apiUrl, openAuthenticatedBlob } from '../lib/apiClient';
 import { changeKeepingCaret } from '../hooks/useCaretTransform';
+import { exportToExcel } from '../utils/exportUtils';
 
 interface Maquina {
   idmaquina_11: number;
@@ -66,6 +67,8 @@ const MaquinaView: React.FC = () => {
   const [sortConfig, setSortConfig] = useState<{ key: keyof Maquina; direction: 'asc' | 'desc' } | null>(null);
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [itemsPerPage] = useState<number>(10);
+  const [showPreview, setShowPreview] = useState(false);
+  const [generandoPdf, setGenerandoPdf] = useState(false);
 
   const API_URL = apiUrl('/maquinas');
   const EMPRESAS_URL = apiUrl('/empresas');
@@ -388,14 +391,161 @@ const MaquinaView: React.FC = () => {
     filtroEstado,
   ]);
 
+  const descripcionFiltros = React.useMemo(() => {
+    const partes: string[] = [];
+    if (filtroFabricante) partes.push(`Fabricante: ${filtroFabricante}`);
+    if (filtroModelo) partes.push(`Modelo: ${filtroModelo}`);
+    if (filtroAno) partes.push(`Año: ${filtroAno}`);
+    if (filtroTipo) partes.push(`Tipo: ${filtroTipo}`);
+    if (filtroCarroceria) partes.push(`Carrocería: ${filtroCarroceria}`);
+    if (filtroEmpresa) {
+      const emp = empresas.find((e) => String(e.idempresa_15) === filtroEmpresa);
+      partes.push(`Empresa: ${emp?.nombreempresa_15 ?? filtroEmpresa}`);
+    }
+    if (filtroEstado) partes.push(`Estado: ${filtroEstado === 'activo' ? 'Activas' : 'Inactivas'}`);
+    if (filtro) partes.push(`Búsqueda: "${filtro}"`);
+    return partes.join(' · ');
+  }, [filtro, filtroFabricante, filtroModelo, filtroAno, filtroTipo, filtroCarroceria, filtroEmpresa, filtroEstado, empresas]);
+
+  const handleDescargarPdf = async () => {
+    if (processedMaquinas.length === 0) return;
+    setGenerandoPdf(true);
+    try {
+      const params = new URLSearchParams();
+      if (hayFiltrosActivos || sortConfig) {
+        params.set('ids', processedMaquinas.map((m) => m.idmaquina_11).join(','));
+      }
+      if (descripcionFiltros) params.set('filtros', descripcionFiltros);
+      await openAuthenticatedBlob(`/maquinas/reporte/pdf?${params.toString()}`);
+    } catch (error) {
+      showError('Error', error instanceof Error ? error.message : 'No se pudo generar el PDF');
+    } finally {
+      setGenerandoPdf(false);
+    }
+  };
+
+  const handleExportarExcel = () => {
+    if (processedMaquinas.length === 0) return;
+    const filas = processedMaquinas.map((m) => ({
+      Interno: m.numinterno_11,
+      PPU: m.ppu_11,
+      'Descripción': m.descripcion_11,
+      Fabricante: m.fabricante_11 || '',
+      Modelo: m.modelo_11 || '',
+      'Año': m.anofabricacion_11 ?? '',
+      Tipo: m.tipo_11 || '',
+      'Carrocería': m.carroceria_11 || '',
+      'N° chasis': m.nrochasis_11 || '',
+      'N° motor': m.nromotor_11 || '',
+      Empresa: m.nombre_empresa || '',
+      Estado: m.estado_11 ? 'Activa' : 'Inactiva',
+    }));
+    exportToExcel(filas, `reporte-maquinas-${new Date().toISOString().slice(0, 10)}`, 'Máquinas');
+  };
+
+  const totalActivas = processedMaquinas.filter((m) => m.estado_11).length;
+
   return (
     <div className="bodega-view">
       <div className="view-header">
         <h2>Gestión de Máquinas</h2>
-        <button type="button" className="btn-primary" onClick={() => setShowForm(!showForm)}>
-          {showForm ? 'Cancelar' : '+ Nueva Máquina'}
-        </button>
+        <div className="view-header-actions">
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={() => setShowPreview(true)}
+            disabled={processedMaquinas.length === 0}
+            aria-haspopup="dialog"
+          >
+            📊 Reporte
+          </button>
+          <button type="button" className="btn-primary" onClick={() => setShowForm(!showForm)}>
+            {showForm ? 'Cancelar' : '+ Nueva Máquina'}
+          </button>
+        </div>
       </div>
+
+      {showPreview && (
+        <div
+          className="maquina-report-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="maquina-report-title"
+          onKeyDown={(e) => { if (e.key === 'Escape') setShowPreview(false); }}
+        >
+          <div className="maquina-report-panel">
+            <div className="maquina-report-header">
+              <div className="maquina-report-heading">
+                <h3 id="maquina-report-title">📊 Vista previa — Reporte de máquinas</h3>
+                <p className="maquina-report-meta">
+                  {descripcionFiltros || 'Sin filtros'}
+                </p>
+                <p className="maquina-report-meta">
+                  <strong>Total: {processedMaquinas.length}</strong>
+                  {' · '}Activas: {totalActivas}
+                  {' · '}Inactivas: {processedMaquinas.length - totalActivas}
+                </p>
+              </div>
+              <div className="view-header-actions">
+                <button
+                  type="button"
+                  className="btn-primary"
+                  onClick={handleDescargarPdf}
+                  disabled={generandoPdf}
+                  autoFocus
+                >
+                  {generandoPdf ? 'Generando…' : '📄 Descargar PDF'}
+                </button>
+                <button type="button" className="btn-primary btn-excel" onClick={handleExportarExcel}>
+                  📥 Exportar Excel
+                </button>
+                <button type="button" className="btn-secondary" onClick={() => setShowPreview(false)}>
+                  ✕ Cerrar
+                </button>
+              </div>
+            </div>
+
+            <div className="maquina-report-table-wrap">
+              <table className="data-table maquina-report-table">
+                <thead>
+                  <tr>
+                    <th>Interno</th>
+                    <th>PPU</th>
+                    <th>Descripción</th>
+                    <th>Fabricante</th>
+                    <th>Modelo</th>
+                    <th>Año</th>
+                    <th>Tipo</th>
+                    <th>Carrocería</th>
+                    <th>Empresa</th>
+                    <th>Estado</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {processedMaquinas.map((m) => (
+                    <tr key={m.idmaquina_11}>
+                      <td><strong>{m.numinterno_11}</strong></td>
+                      <td><strong>{m.ppu_11}</strong></td>
+                      <td>{m.descripcion_11}</td>
+                      <td>{m.fabricante_11 || '—'}</td>
+                      <td>{m.modelo_11 || '—'}</td>
+                      <td>{m.anofabricacion_11 ?? '—'}</td>
+                      <td>{m.tipo_11 || '—'}</td>
+                      <td>{m.carroceria_11 || '—'}</td>
+                      <td>{m.nombre_empresa || '—'}</td>
+                      <td>
+                        <span className={`badge ${m.estado_11 ? 'badge-success' : 'badge-danger'}`}>
+                          {m.estado_11 ? 'Activa' : 'Inactiva'}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
 
       {showForm && (
         <div className="form-container">

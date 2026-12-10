@@ -1,6 +1,8 @@
 import { Request, Response } from 'express';
 import { pool } from '../db.js';
 import { ApiResponse } from '../types.js';
+import PdfPrinter from 'pdfmake';
+import type { PdfDocumentDefinition } from '../utils/pdfTypes.js';
 
 interface Maquina {
   idmaquina_11: number;
@@ -109,6 +111,121 @@ export const getAllMaquinas = async (req: Request, res: Response): Promise<void>
       message: error instanceof Error ? error.message : 'Error desconocido',
     };
     res.status(500).json(response);
+  }
+};
+
+/**
+ * PDF del listado de máquinas.
+ * Query: ?ids=3,1,7 (orden = orden de la vista previa) &filtros=texto descriptivo.
+ * Sin ids → todas las máquinas.
+ */
+export const getReporteMaquinasPdf = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const idsRaw = String(req.query.ids || '').trim();
+    const ids = idsRaw
+      ? idsRaw.split(',').map((s) => Number(s)).filter((n) => Number.isInteger(n) && n > 0)
+      : [];
+    const filtros = String(req.query.filtros || '').slice(0, 400);
+
+    const result = ids.length > 0
+      ? await pool.query<Maquina>(
+        `${SELECT_MAQUINA} WHERE m.idmaquina_11 = ANY($1::int[])
+         ORDER BY array_position($1::int[], m.idmaquina_11)`,
+        [ids]
+      )
+      : await pool.query<Maquina>(`${SELECT_MAQUINA} ORDER BY m.numinterno_11 ASC`);
+
+    if (result.rows.length === 0) {
+      res.status(404).json({ success: false, error: 'No hay máquinas para el reporte' });
+      return;
+    }
+
+    const printer = new PdfPrinter({
+      Roboto: {
+        normal: 'Helvetica',
+        bold: 'Helvetica-Bold',
+        italics: 'Helvetica-Oblique',
+        bolditalics: 'Helvetica-BoldOblique',
+      },
+    });
+
+    const ahora = new Date();
+    const fechaGen = `${ahora.toLocaleDateString('es-CL', { day: '2-digit', month: '2-digit', year: 'numeric' })} ${ahora.toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' })}`;
+    const dash = (v: unknown) => (v === null || v === undefined || v === '' ? '—' : String(v));
+    const activas = result.rows.filter((m) => m.estado_11).length;
+
+    const tableBody: any[] = [
+      ['Interno', 'PPU', 'Descripción', 'Fabricante', 'Modelo', 'Año', 'Tipo', 'Carrocería', 'Empresa', 'Estado']
+        .map((t) => ({ text: t, style: 'tableHeader' })),
+    ];
+    result.rows.forEach((m, i) => {
+      const fillColor = i % 2 === 0 ? '#f9f9f9' : '#ffffff';
+      const cell = (text: string, extra: Record<string, unknown> = {}) => ({ text, style: 'tableCell', fillColor, ...extra });
+      tableBody.push([
+        cell(m.numinterno_11, { bold: true }),
+        cell(m.ppu_11, { bold: true }),
+        cell(m.descripcion_11),
+        cell(dash(m.fabricante_11)),
+        cell(dash(m.modelo_11)),
+        cell(dash(m.anofabricacion_11), { alignment: 'center' }),
+        cell(dash(m.tipo_11)),
+        cell(dash(m.carroceria_11)),
+        cell(dash(m.nombre_empresa)),
+        cell(m.estado_11 ? 'Activa' : 'Inactiva', { color: m.estado_11 ? '#1e7e34' : '#c82333', alignment: 'center' }),
+      ]);
+    });
+
+    const docDefinition: PdfDocumentDefinition = {
+      pageSize: 'A4',
+      pageOrientation: 'landscape',
+      pageMargins: [30, 60, 30, 40],
+      header: { text: 'REPORTE DE MÁQUINAS', style: 'headerTitle', alignment: 'center', margin: [0, 20, 0, 20] },
+      footer: (currentPage: number, pageCount: number) => ({
+        text: `Página ${currentPage} de ${pageCount}`, style: 'footer', alignment: 'right', margin: [0, 10, 30, 0],
+      }),
+      content: [
+        { text: `Fecha de generación: ${fechaGen}`, style: 'footer', margin: [0, 0, 0, 4] },
+        { text: `Filtros: ${filtros || 'Sin filtros'}`, style: 'footer', margin: [0, 0, 0, 4] },
+        {
+          text: `Total: ${result.rows.length}  ·  Activas: ${activas}  ·  Inactivas: ${result.rows.length - activas}`,
+          style: 'footer', bold: true, margin: [0, 0, 0, 12],
+        },
+        {
+          table: { headerRows: 1, widths: [40, 50, '*', 60, 80, 32, 45, 55, 70, 42], body: tableBody },
+          layout: {
+            hLineWidth: () => 0.5,
+            vLineWidth: () => 0.5,
+            hLineColor: () => '#cccccc',
+            vLineColor: () => '#cccccc',
+            paddingLeft: () => 4,
+            paddingRight: () => 4,
+            paddingTop: () => 3,
+            paddingBottom: () => 3,
+          },
+        },
+      ],
+      styles: {
+        headerTitle: { fontSize: 16, bold: true, color: '#1a1a1a' },
+        tableHeader: { bold: true, fontSize: 8, color: '#ffffff', fillColor: '#1f3a5f', alignment: 'center' },
+        tableCell: { fontSize: 7.5, color: '#333333' },
+        footer: { fontSize: 8, color: '#666666' },
+      },
+      defaultStyle: { font: 'Roboto', fontSize: 9 },
+    };
+
+    const pdfDoc = printer.createPdfKitDocument(docDefinition);
+    const stamp = ahora.toISOString().slice(0, 10);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename=reporte-maquinas-${stamp}.pdf`);
+    pdfDoc.pipe(res);
+    pdfDoc.end();
+  } catch (error) {
+    console.error('Error al generar reporte PDF de máquinas:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Error al generar el reporte PDF',
+      message: error instanceof Error ? error.message : 'Error desconocido',
+    });
   }
 };
 

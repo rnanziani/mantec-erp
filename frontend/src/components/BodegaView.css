@@ -610,6 +610,89 @@
     box-sizing: border-box;
 }
 
+/* Reporte de máquinas: vista previa a pantalla completa en teléfono */
+.maquina-report-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 1001;
+    display: flex;
+    background: rgba(0, 0, 0, 0.65);
+}
+
+.maquina-report-panel {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    max-height: 100%;
+    min-width: 0;
+    background: #fff;
+    padding: 12px;
+    box-sizing: border-box;
+}
+
+.maquina-report-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+    padding-bottom: 12px;
+    margin-bottom: 12px;
+    border-bottom: 2px solid #e0e0e0;
+}
+
+.maquina-report-heading {
+    min-width: 0;
+}
+
+.maquina-report-heading h3 {
+    margin: 0;
+    color: #2c3e50;
+    font-size: 1.05rem;
+}
+
+.maquina-report-meta {
+    margin: 4px 0 0;
+    color: #555;
+    font-size: 0.85rem;
+    overflow-wrap: anywhere;
+}
+
+.maquina-report-table-wrap {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+}
+
+.maquina-report-table {
+    min-width: 900px;
+    font-size: 0.8rem;
+}
+
+.btn-excel {
+    background: #1e7e34;
+}
+
+.btn-excel:hover {
+    background: #19692c;
+}
+
+@media (min-width: 768px) {
+    .maquina-report-overlay {
+        padding: 24px;
+    }
+
+    .maquina-report-panel {
+        border-radius: 8px;
+        padding: 20px;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+    }
+
+    .maquina-report-heading h3 {
+        font-size: 1.25rem;
+    }
+}
+
 /* Accesibilidad: label visible solo para lectores de pantalla */
 .sr-only {
     position: absolute;
