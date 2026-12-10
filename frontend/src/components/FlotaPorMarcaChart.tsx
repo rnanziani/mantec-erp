@@ -60,7 +60,51 @@ interface Props {
   descripcionFiltros?: string;
 }
 
+/**
+ * Imprime un nodo en un iframe aislado: las reglas `@media print` globales de otras
+ * pantallas (p. ej. `body * { visibility: hidden !important }`) no lo afectan.
+ */
+function imprimirNodo(node: HTMLElement, titulo: string): void {
+  const iframe = document.createElement('iframe');
+  iframe.setAttribute('aria-hidden', 'true');
+  iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
+  document.body.appendChild(iframe);
+
+  const win = iframe.contentWindow;
+  const doc = iframe.contentDocument;
+  if (!win || !doc) {
+    iframe.remove();
+    return;
+  }
+
+  const estilos = Array.from(document.querySelectorAll('link[rel="stylesheet"], style'))
+    .map((n) => n.outerHTML)
+    .join('');
+
+  doc.open();
+  doc.write(`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8">
+    <base href="${document.baseURI}"><title>${titulo}</title>${estilos}
+    <style>html,body{margin:0;background:#fff;} body *{visibility:visible !important;}</style>
+    </head><body>${node.outerHTML}</body></html>`);
+  doc.close();
+
+  const quitar = () => window.setTimeout(() => iframe.remove(), 500);
+  const links = Array.from(doc.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]'));
+  Promise.all(
+    links.map((l) => (l.sheet ? Promise.resolve() : new Promise<void>((ok) => {
+      l.onload = () => ok();
+      l.onerror = () => ok();
+    })))
+  ).then(() => {
+    win.onafterprint = quitar;
+    win.focus();
+    win.print();
+    window.setTimeout(() => iframe.isConnected && iframe.remove(), 60_000);
+  });
+}
+
 const FlotaPorMarcaChart: React.FC<Props> = ({ maquinas, descripcionFiltros }) => {
+  const chartRef = React.useRef<HTMLElement>(null);
   const resumen = React.useMemo(() => resumirPorMarca(maquinas), [maquinas]);
   const total = maquinas.length;
 
@@ -108,7 +152,7 @@ const FlotaPorMarcaChart: React.FC<Props> = ({ maquinas, descripcionFiltros }) =
   const textoDona = resumen.map((r) => `${r.marca} ${formatPct(r.porcentaje)}`).join(', ');
 
   return (
-    <section className="fleet-chart" aria-label="Composición de la flota por marca">
+    <section ref={chartRef} className="fleet-chart" aria-label="Composición de la flota por marca">
       <header className="fleet-chart-header">
         <div className="fleet-chart-header-text">
           <h3>Composición de la flota por marca</h3>
@@ -117,7 +161,7 @@ const FlotaPorMarcaChart: React.FC<Props> = ({ maquinas, descripcionFiltros }) =
             Generado el {new Date().toLocaleString('es-CL', { dateStyle: 'short', timeStyle: 'short' })} · Mantec ERP
           </p>
         </div>
-        <button type="button" className="btn-secondary fleet-chart-print-btn" onClick={() => window.print()}>
+        <button type="button" className="btn-secondary fleet-chart-print-btn" onClick={() => chartRef.current && imprimirNodo(chartRef.current, 'Composición de la flota por marca')}>
           🖨️ Imprimir / PDF
         </button>
       </header>
