@@ -86,7 +86,8 @@
 }
 
 @media print {
-  body * {
+  /* Solo mientras el acta está abierta; el CSS es global en el bundle. */
+  body:has(.acta-cargo-overlay) * {
     visibility: hidden !important;
   }
 
