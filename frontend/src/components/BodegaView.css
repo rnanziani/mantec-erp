@@ -70,7 +70,7 @@
     }
 }
 
-/* Filtros máquinas (7 combos): 1 / 2 / 3 / 4 columnas */
+/* Filtros máquinas (9 combos): 1 / 2 / 3 / 5 columnas */
 .maquina-filtros-campos {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -104,7 +104,7 @@
 
 @media (min-width: 1200px) {
     .maquina-filtros-campos {
-        grid-template-columns: repeat(4, minmax(0, 1fr));
+        grid-template-columns: repeat(5, minmax(0, 1fr));
     }
 }
 

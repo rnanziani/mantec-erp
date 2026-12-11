@@ -85,6 +85,8 @@ const MaquinaView: React.FC = () => {
   const [filtroCarroceria, setFiltroCarroceria] = useState('');
   const [filtroEmpresa, setFiltroEmpresa] = useState('');
   const [filtroEstado, setFiltroEstado] = useState(''); // '' | 'activo' | 'inactivo'
+  const [filtroGeneracion, setFiltroGeneracion] = useState(''); // id | '__sin__'
+  const [filtroEmbrague, setFiltroEmbrague] = useState(''); // id | '__sin__'
   const [sortConfig, setSortConfig] = useState<{ key: keyof Maquina; direction: 'asc' | 'desc' } | null>(null);
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [itemsPerPage] = useState<number>(10);
@@ -318,6 +320,8 @@ const MaquinaView: React.FC = () => {
     || filtroCarroceria
     || filtroEmpresa
     || filtroEstado
+    || filtroGeneracion
+    || filtroEmbrague
   );
 
   const limpiarFiltros = () => {
@@ -329,6 +333,8 @@ const MaquinaView: React.FC = () => {
     setFiltroCarroceria('');
     setFiltroEmpresa('');
     setFiltroEstado('');
+    setFiltroGeneracion('');
+    setFiltroEmbrague('');
   };
 
   const onChangeFabricanteFiltro = (value: string) => {
@@ -372,6 +378,18 @@ const MaquinaView: React.FC = () => {
     } else if (filtroEstado === 'inactivo') {
       data = data.filter((m) => m.estado_11 === false);
     }
+    if (filtroGeneracion === '__sin__') {
+      data = data.filter((m) => !m.idgeneracion_11);
+    } else if (filtroGeneracion) {
+      const idGen = Number(filtroGeneracion);
+      data = data.filter((m) => m.idgeneracion_11 === idGen);
+    }
+    if (filtroEmbrague === '__sin__') {
+      data = data.filter((m) => !m.idtipo_embrague_11);
+    } else if (filtroEmbrague) {
+      const idEmb = Number(filtroEmbrague);
+      data = data.filter((m) => m.idtipo_embrague_11 === idEmb);
+    }
 
     if (filtro) {
       const upperFiltro = filtro.toUpperCase();
@@ -385,6 +403,8 @@ const MaquinaView: React.FC = () => {
           || (m.modelo_11 && m.modelo_11.toUpperCase().includes(upperFiltro))
           || (m.tipo_11 && m.tipo_11.toUpperCase().includes(upperFiltro))
           || (m.carroceria_11 && m.carroceria_11.toUpperCase().includes(upperFiltro))
+          || (m.generacion_nombre && m.generacion_nombre.toUpperCase().includes(upperFiltro))
+          || (m.tipo_embrague_nombre && m.tipo_embrague_nombre.toUpperCase().includes(upperFiltro))
           || m.idmaquina_11.toString().includes(filtro)
       );
     }
@@ -412,6 +432,8 @@ const MaquinaView: React.FC = () => {
     filtroCarroceria,
     filtroEmpresa,
     filtroEstado,
+    filtroGeneracion,
+    filtroEmbrague,
     sortConfig,
   ]);
 
@@ -433,6 +455,8 @@ const MaquinaView: React.FC = () => {
     filtroCarroceria,
     filtroEmpresa,
     filtroEstado,
+    filtroGeneracion,
+    filtroEmbrague,
   ]);
 
   const descripcionFiltros = React.useMemo(() => {
@@ -447,9 +471,22 @@ const MaquinaView: React.FC = () => {
       partes.push(`Empresa: ${emp?.nombreempresa_15 ?? filtroEmpresa}`);
     }
     if (filtroEstado) partes.push(`Estado: ${filtroEstado === 'activo' ? 'Activas' : 'Inactivas'}`);
+    if (filtroGeneracion === '__sin__') partes.push('Generación: Sin especificar');
+    else if (filtroGeneracion) {
+      const g = generaciones.find((x) => String(x.id) === filtroGeneracion);
+      partes.push(`Generación: ${g?.nombre ?? filtroGeneracion}`);
+    }
+    if (filtroEmbrague === '__sin__') partes.push('Embrague: Sin especificar');
+    else if (filtroEmbrague) {
+      const t = tiposEmbrague.find((x) => String(x.id) === filtroEmbrague);
+      partes.push(`Embrague: ${t?.nombre ?? filtroEmbrague}`);
+    }
     if (filtro) partes.push(`Búsqueda: "${filtro}"`);
     return partes.join(' · ');
-  }, [filtro, filtroFabricante, filtroModelo, filtroAno, filtroTipo, filtroCarroceria, filtroEmpresa, filtroEstado, empresas]);
+  }, [
+    filtro, filtroFabricante, filtroModelo, filtroAno, filtroTipo, filtroCarroceria,
+    filtroEmpresa, filtroEstado, filtroGeneracion, filtroEmbrague, empresas, generaciones, tiposEmbrague,
+  ]);
 
   const handleDescargarPdf = async () => {
     if (processedMaquinas.length === 0) return;
@@ -579,6 +616,8 @@ const MaquinaView: React.FC = () => {
                     <th>Año</th>
                     <th>Tipo</th>
                     <th>Carrocería</th>
+                    <th>Generación</th>
+                    <th>Embrague</th>
                     <th>Empresa</th>
                     <th>Estado</th>
                   </tr>
@@ -594,6 +633,8 @@ const MaquinaView: React.FC = () => {
                       <td>{m.anofabricacion_11 ?? '—'}</td>
                       <td>{m.tipo_11 || '—'}</td>
                       <td>{m.carroceria_11 || '—'}</td>
+                      <td>{m.generacion_nombre || '—'}</td>
+                      <td>{m.tipo_embrague_nombre || '—'}</td>
                       <td>{m.nombre_empresa || '—'}</td>
                       <td>
                         <span className={`badge ${m.estado_11 ? 'badge-success' : 'badge-danger'}`}>
@@ -949,6 +990,38 @@ const MaquinaView: React.FC = () => {
               <option value="inactivo">Inactivas</option>
             </select>
           </div>
+          <div className="form-group">
+            <label htmlFor="maq-filtro-generacion">Generación</label>
+            <select
+              id="maq-filtro-generacion"
+              className="form-input"
+              value={filtroGeneracion}
+              onChange={(e) => setFiltroGeneracion(e.target.value)}
+              aria-label="Filtrar por generación"
+            >
+              <option value="">Todas</option>
+              <option value="__sin__">Sin especificar</option>
+              {generaciones.filter((g) => g.activo).map((g) => (
+                <option key={g.id} value={String(g.id)}>{g.nombre}</option>
+              ))}
+            </select>
+          </div>
+          <div className="form-group">
+            <label htmlFor="maq-filtro-embrague">Tipo de embrague</label>
+            <select
+              id="maq-filtro-embrague"
+              className="form-input"
+              value={filtroEmbrague}
+              onChange={(e) => setFiltroEmbrague(e.target.value)}
+              aria-label="Filtrar por tipo de embrague"
+            >
+              <option value="">Todos</option>
+              <option value="__sin__">Sin especificar</option>
+              {tiposEmbrague.filter((t) => t.activo).map((t) => (
+                <option key={t.id} value={String(t.id)}>{t.nombre}</option>
+              ))}
+            </select>
+          </div>
         </div>
 
         <div className="form-fila-dos maquina-filters-search">
@@ -1014,6 +1087,8 @@ const MaquinaView: React.FC = () => {
               <th onClick={() => handleSort('anofabricacion_11')} className="sortable">Año</th>
               <th onClick={() => handleSort('tipo_11')} className="sortable">Tipo</th>
               <th onClick={() => handleSort('carroceria_11')} className="sortable">Carrocería</th>
+              <th onClick={() => handleSort('generacion_nombre')} className="sortable">Generación</th>
+              <th onClick={() => handleSort('tipo_embrague_nombre')} className="sortable">Embrague</th>
               <th onClick={() => handleSort('nombre_empresa')} className="sortable">Empresa</th>
               <th onClick={() => handleSort('estado_11')} className="sortable">Estado</th>
               <th>Acciones</th>
@@ -1021,10 +1096,10 @@ const MaquinaView: React.FC = () => {
           </thead>
           <tbody>
             {loading && maquinas.length === 0 ? (
-              <tr><td colSpan={11}>Cargando...</td></tr>
+              <tr><td colSpan={13}>Cargando...</td></tr>
             ) : paginatedMaquinas.length === 0 ? (
               <tr>
-                <td colSpan={11}>
+                <td colSpan={13}>
                   {hayFiltrosActivos
                     ? 'No hay máquinas con los filtros aplicados'
                     : 'No hay máquinas registradas'}
@@ -1041,6 +1116,8 @@ const MaquinaView: React.FC = () => {
                   <td>{maquina.anofabricacion_11 ?? '—'}</td>
                   <td>{maquina.tipo_11 || '—'}</td>
                   <td>{maquina.carroceria_11 || '—'}</td>
+                  <td>{maquina.generacion_nombre || '—'}</td>
+                  <td>{maquina.tipo_embrague_nombre || '—'}</td>
                   <td>{maquina.nombre_empresa || '—'}</td>
                   <td>
                     <span className={`badge ${maquina.estado_11 ? 'badge-success' : 'badge-danger'}`}>
