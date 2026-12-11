@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { apiFetch, apiUrl, openAuthenticatedBlob } from '../lib/apiClient';
 import { showError } from '../utils/swal';
-import './FichaExpedientePreview.css';
+import './FichaDocumento.css';
 
 interface FichaExpediente {
   folio_86?: string;

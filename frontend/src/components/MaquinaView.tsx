@@ -6,6 +6,7 @@ import { apiUrl, openAuthenticatedBlob } from '../lib/apiClient';
 import { changeKeepingCaret } from '../hooks/useCaretTransform';
 import { exportToExcelSheets } from '../utils/exportUtils';
 import FlotaPorMarcaChart, { resumirPorMarca } from './FlotaPorMarcaChart';
+import FichaMaquinaPreview from './FichaMaquinaPreview';
 
 interface Maquina {
   idmaquina_11: number;
@@ -90,6 +91,8 @@ const MaquinaView: React.FC = () => {
   const [showPreview, setShowPreview] = useState(false);
   const [generandoPdf, setGenerandoPdf] = useState(false);
   const [vista, setVista] = useState<'listado' | 'grafico'>('listado');
+  const [fichaId, setFichaId] = useState<number | null>(null);
+  const cerrarFicha = React.useCallback(() => setFichaId(null), []);
 
   const API_URL = apiUrl('/maquinas');
   const EMPRESAS_URL = apiUrl('/empresas');
@@ -521,6 +524,8 @@ const MaquinaView: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {fichaId !== null && <FichaMaquinaPreview idMaquina={fichaId} onClose={cerrarFicha} />}
 
       {showPreview && (
         <div
@@ -1043,6 +1048,16 @@ const MaquinaView: React.FC = () => {
                     </span>
                   </td>
                   <td className="actions">
+                    <button
+                      type="button"
+                      className="btn-edit"
+                      onClick={() => setFichaId(maquina.idmaquina_11)}
+                      title="Ver ficha"
+                      aria-label={`Ver ficha de la máquina ${maquina.numinterno_11}`}
+                      aria-haspopup="dialog"
+                    >
+                      📄
+                    </button>
                     <button
                       type="button"
                       className="btn-edit"

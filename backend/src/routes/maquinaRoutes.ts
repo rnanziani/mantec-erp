@@ -6,7 +6,9 @@ import {
   updateMaquina,
   deleteMaquina,
   getReporteMaquinasPdf,
-  getCatalogosMaquina
+  getCatalogosMaquina,
+  getFichaMaquina,
+  getFichaMaquinaPdf
 } from '../controllers/maquinaController.js';
 
 const router = Router();
@@ -29,6 +31,14 @@ router.get('/reporte/pdf', getReporteMaquinasPdf);
  * @desc    Generaciones y tipos de embrague para la ficha técnica
  */
 router.get('/catalogos', getCatalogosMaquina);
+
+/**
+ * @route   GET /api/maquinas/ficha/:id  (y /ficha/:id/pdf)
+ * @desc    Hoja de vida: identificación, ficha técnica e historial de repuestos
+ * @access  Permiso MENU_MANTENEDORES_MAQUINAS (también para lectura)
+ */
+router.get('/ficha/:id', getFichaMaquina);
+router.get('/ficha/:id/pdf', getFichaMaquinaPdf);
 
 /**
  * @route   GET /api/maquinas/:id

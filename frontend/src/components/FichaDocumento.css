@@ -124,6 +124,44 @@
     overflow-wrap: anywhere;
 }
 
+.ficha-estado-inactivo {
+    color: #b91c1c;
+}
+
+.ficha-empty {
+    margin: 0 0 12px;
+    font-size: 0.85rem;
+    color: #6b7280;
+}
+
+.ficha-stats {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin: 4px 0 12px;
+}
+
+.ficha-stats div {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.ficha-stats strong {
+    font-size: 1.05rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.ficha-stats span {
+    font-size: 0.72rem;
+    color: #6b7280;
+}
+
+.ficha-table td.ficha-num {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
 .ficha-table-wrap {
     overflow-x: auto;
 }
@@ -172,6 +210,10 @@
 
     .ficha-signatures {
         grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .ficha-stats {
+        grid-template-columns: repeat(5, minmax(0, 1fr));
     }
 
     .ficha-head-right {

@@ -286,6 +286,264 @@ export const getReporteMaquinasPdf = async (req: Request, res: Response): Promis
   }
 };
 
+const ESTADO_EXPEDIENTE: Record<string, string> = {
+  MAQUINA_A_BODEGA: 'Máquina → Bodega',
+  BODEGA_A_PROVEEDOR: 'Bodega → Proveedor',
+  PROVEEDOR_A_BODEGA: 'Proveedor → Bodega',
+  BODEGA_A_MAQUINA: 'Bodega → Máquina',
+};
+
+interface ExpedienteFicha {
+  idexpediente_86: number;
+  folio_86: string | null;
+  estado_86: string;
+  fecha_recepcion_86: Date | string;
+  fecha_instalacion_86: Date | string | null;
+  cantidad_86: number | null;
+  valor_reparacion_86: string | number | null;
+  repuesto_codigo: string | null;
+  repuesto_nombre: string | null;
+  rol: 'RETIRO' | 'INSTALACION' | 'AMBOS';
+}
+
+/** Máquina + expedientes de repuesto donde entregó (retiro) o recibió (instalación) una pieza. */
+async function obtenerFichaMaquina(id: number) {
+  const maq = await pool.query<Maquina>(`${SELECT_MAQUINA} WHERE m.idmaquina_11 = $1`, [id]);
+  if (maq.rowCount === 0) return null;
+
+  const exp = await pool.query<ExpedienteFicha>(
+    `SELECT e.idexpediente_86, e.folio_86, e.estado_86, e.fecha_recepcion_86, e.fecha_instalacion_86,
+            e.cantidad_86, e.valor_reparacion_86,
+            rd.codigo_57 AS repuesto_codigo, rd.nombre_57 AS repuesto_nombre,
+            CASE
+              WHEN e.idmaquina_86 = $1 AND e.idmaquina_instalacion_86 = $1 THEN 'AMBOS'
+              WHEN e.idmaquina_86 = $1 THEN 'RETIRO'
+              ELSE 'INSTALACION'
+            END AS rol
+     FROM tbl_86_expediente_repuesto e
+     INNER JOIN tbl_57_repuesto_danado rd ON e.idrepuestodanado_86 = rd.idrepuestodanado_57
+     WHERE e.idmaquina_86 = $1 OR e.idmaquina_instalacion_86 = $1
+     ORDER BY e.fecha_recepcion_86 DESC, e.idexpediente_86 DESC`,
+    [id]
+  );
+
+  const rows = exp.rows;
+  const resumen = {
+    total: rows.length,
+    retiros: rows.filter((r) => r.rol !== 'INSTALACION').length,
+    instalaciones: rows.filter((r) => r.rol !== 'RETIRO').length,
+    enProceso: rows.filter((r) => r.estado_86 !== 'BODEGA_A_MAQUINA').length,
+    valorTotal: rows.reduce((acc, r) => acc + (r.valor_reparacion_86 == null ? 0 : Number(r.valor_reparacion_86)), 0),
+  };
+  return { maquina: maq.rows[0], expedientes: rows, resumen };
+}
+
+/** GET /api/maquinas/ficha/:id — datos para la vista previa. */
+export const getFichaMaquina = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      res.status(400).json({ success: false, error: 'ID inválido' });
+      return;
+    }
+    const ficha = await obtenerFichaMaquina(id);
+    if (!ficha) {
+      res.status(404).json({ success: false, error: 'Máquina no encontrada' });
+      return;
+    }
+    res.json({ success: true, data: ficha });
+  } catch (error) {
+    console.error('Error al obtener ficha de máquina:', error);
+    res.status(500).json({ success: false, error: 'Error al obtener la ficha de la máquina' });
+  }
+};
+
+/** GET /api/maquinas/ficha/:id/pdf — misma ficha en PDF (A4 vertical). */
+export const getFichaMaquinaPdf = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      res.status(400).json({ success: false, error: 'ID inválido' });
+      return;
+    }
+    const ficha = await obtenerFichaMaquina(id);
+    if (!ficha) {
+      res.status(404).json({ success: false, error: 'Máquina no encontrada' });
+      return;
+    }
+    const { maquina: m, expedientes, resumen } = ficha;
+
+    const printer = new PdfPrinter({
+      Roboto: {
+        normal: 'Helvetica',
+        bold: 'Helvetica-Bold',
+        italics: 'Helvetica-Oblique',
+        bolditalics: 'Helvetica-BoldOblique',
+      },
+    });
+
+    const txt = (v: unknown) => String(v ?? '').replace(/\s+/g, ' ').trim() || '—';
+    // Helvetica estándar (WinAnsi) no tiene la flecha →.
+    const estadoTxt = (v: string) => (ESTADO_EXPEDIENTE[v] || v).replace('→', '>');
+    const fecha = (v: unknown) => {
+      if (v == null || v === '') return '—';
+      if (v instanceof Date) {
+        const d = String(v.getUTCDate()).padStart(2, '0');
+        const mo = String(v.getUTCMonth() + 1).padStart(2, '0');
+        return `${d}-${mo}-${v.getUTCFullYear()}`;
+      }
+      const iso = String(v).slice(0, 10);
+      return /^\d{4}-\d{2}-\d{2}$/.test(iso) ? `${iso.slice(8, 10)}-${iso.slice(5, 7)}-${iso.slice(0, 4)}` : '—';
+    };
+    const money = (v: unknown) => {
+      if (v == null || v === '') return '—';
+      const n = Number(v);
+      return Number.isFinite(n) ? `$${Math.round(n).toLocaleString('es-CL')}` : '—';
+    };
+    const rolTxt = (r: ExpedienteFicha['rol']) => (r === 'AMBOS' ? 'Retiro e instalación' : r === 'RETIRO' ? 'Retiro' : 'Instalación');
+
+    const lineas = {
+      hLineWidth: () => 0.5,
+      vLineWidth: () => 0,
+      hLineColor: () => '#e5e7eb',
+      paddingTop: () => 4,
+      paddingBottom: () => 4,
+    };
+    const campos = (pares: Array<[string, string]>) => ({
+      table: {
+        widths: [120, '*'],
+        body: pares.map(([k, v]) => [{ text: k, style: 'label' }, { text: v, style: 'value' }]),
+      },
+      layout: lineas,
+      margin: [0, 0, 0, 12],
+    });
+    const seccion = (t: string) => ({ text: t.toUpperCase(), style: 'section', margin: [0, 6, 0, 4] });
+
+    const content: unknown[] = [
+      {
+        columns: [
+          {
+            stack: [
+              { text: 'Número interno', style: 'label' },
+              { text: txt(m.numinterno_11), style: 'folio' },
+              { text: `PPU ${txt(m.ppu_11)}`, style: 'muted' },
+            ],
+          },
+          {
+            stack: [
+              { text: 'Estado', style: 'label', alignment: 'right' },
+              { text: m.estado_11 ? 'Activa' : 'Inactiva', style: 'estado', alignment: 'right', color: m.estado_11 ? '#1f3a5f' : '#b91c1c' },
+              { text: txt(m.nombre_empresa), style: 'muted', alignment: 'right' },
+            ],
+          },
+        ],
+        margin: [0, 0, 0, 14],
+      },
+      seccion('1. Identificación'),
+      campos([
+        ['Número interno', txt(m.numinterno_11)],
+        ['PPU (patente)', txt(m.ppu_11)],
+        ['Descripción', txt(m.descripcion_11)],
+        ['Empresa', txt(m.nombre_empresa)],
+        ['Estado', m.estado_11 ? 'Activa' : 'Inactiva'],
+      ]),
+      seccion('2. Ficha técnica'),
+      campos([
+        ['Fabricante', txt(m.fabricante_11)],
+        ['Modelo', txt(m.modelo_11)],
+        ['Año fabricación', txt(m.anofabricacion_11)],
+        ['N° chasis', txt(m.nrochasis_11)],
+        ['N° motor', txt(m.nromotor_11)],
+        ['Tipo (interior)', txt(m.tipo_11)],
+        ['Carrocería', txt(m.carroceria_11)],
+        ['Generación', txt(m.generacion_nombre)],
+        ['Tipo de embrague', txt(m.tipo_embrague_nombre)],
+      ]),
+      seccion('3. Historial de repuestos'),
+    ];
+
+    if (expedientes.length === 0) {
+      content.push({ text: 'Sin expedientes de repuesto registrados para esta máquina.', style: 'muted', margin: [0, 0, 0, 12] });
+    } else {
+      content.push(
+        {
+          columns: [
+            { stack: [{ text: String(resumen.total), style: 'stat' }, { text: 'Expedientes', style: 'muted' }] },
+            { stack: [{ text: String(resumen.retiros), style: 'stat' }, { text: 'Retiros', style: 'muted' }] },
+            { stack: [{ text: String(resumen.instalaciones), style: 'stat' }, { text: 'Instalaciones', style: 'muted' }] },
+            { stack: [{ text: String(resumen.enProceso), style: 'stat' }, { text: 'En proceso', style: 'muted' }] },
+            { stack: [{ text: money(resumen.valorTotal), style: 'stat' }, { text: 'Valor total', style: 'muted' }] },
+          ],
+          margin: [0, 0, 0, 10],
+        },
+        {
+          table: {
+            headerRows: 1,
+            widths: [70, '*', 62, 72, 52, 60],
+            body: [
+              ['Folio', 'Repuesto', 'Movimiento', 'Estado', 'Recepción', 'Valor'].map((h) => ({ text: h, style: 'th' })),
+              ...expedientes.map((x) => [
+                { text: txt(x.folio_86), style: 'value' },
+                { text: txt([x.repuesto_codigo, x.repuesto_nombre].filter(Boolean).join(' — ')), style: 'value' },
+                { text: rolTxt(x.rol), style: 'value' },
+                { text: estadoTxt(x.estado_86), style: 'value' },
+                { text: fecha(x.fecha_recepcion_86), style: 'value' },
+                { text: money(x.valor_reparacion_86), style: 'value', alignment: 'right' },
+              ]),
+            ],
+          },
+          layout: lineas,
+          margin: [0, 0, 0, 12],
+        }
+      );
+    }
+
+    const ahora = new Date().toLocaleString('es-CL', { timeZone: 'America/Santiago' });
+    const docDefinition: PdfDocumentDefinition = {
+      pageSize: 'A4',
+      pageOrientation: 'portrait',
+      pageMargins: [40, 70, 40, 50],
+      header: {
+        columns: [
+          { text: 'FICHA DE MÁQUINA', style: 'headerTitle' },
+          { text: `Generado: ${ahora}`, style: 'muted', alignment: 'right', margin: [0, 4, 0, 0] },
+        ],
+        margin: [40, 28, 40, 0],
+      },
+      footer: (currentPage: number, pageCount: number) => ({
+        text: `Mantec ERP · Máquina ${txt(m.numinterno_11)} · Página ${currentPage} de ${pageCount}`,
+        style: 'muted',
+        alignment: 'center',
+        margin: [0, 16, 0, 0],
+      }),
+      content,
+      styles: {
+        headerTitle: { fontSize: 13, bold: true, color: '#1f3a5f' },
+        folio: { fontSize: 20, bold: true, color: '#1f2937' },
+        estado: { fontSize: 12, bold: true },
+        section: { fontSize: 9, bold: true, color: '#1f3a5f', characterSpacing: 0.5 },
+        label: { fontSize: 8, color: '#6b7280' },
+        value: { fontSize: 8.5, color: '#1f2937' },
+        th: { fontSize: 8, bold: true, color: '#6b7280' },
+        stat: { fontSize: 12, bold: true, color: '#1f2937' },
+        muted: { fontSize: 8, color: '#6b7280' },
+      },
+      defaultStyle: { font: 'Roboto', fontSize: 9 },
+    };
+
+    const pdfDoc = printer.createPdfKitDocument(docDefinition);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename=ficha-maquina-${txt(m.numinterno_11).replace(/[^\w-]/g, '_')}.pdf`);
+    pdfDoc.pipe(res);
+    pdfDoc.end();
+  } catch (error) {
+    console.error('Error al generar ficha PDF de máquina:', error);
+    if (!res.headersSent) {
+      res.status(500).json({ success: false, error: 'Error al generar la ficha PDF' });
+    }
+  }
+};
+
 /**
  * Obtener una máquina por ID
  */

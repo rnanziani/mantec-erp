@@ -153,6 +153,8 @@ export const API_PREFIX_RULES: Array<{
   { prefix: '/api/categorias', permission: 'MENU_MANTENEDORES_CATEGORIAS', readAuthOnly: true },
   { prefix: '/api/tecnicos', permission: 'MENU_MANTENEDORES_TECNICOS', readAuthOnly: true },
   { prefix: '/api/cargos', permission: 'MENU_MANTENEDORES_CARGOS', readAuthOnly: true },
+  /** Ficha con costos de reparación: también la lectura exige el permiso. */
+  { prefix: '/api/maquinas/ficha', permission: 'MENU_MANTENEDORES_MAQUINAS' },
   { prefix: '/api/maquinas', permission: 'MENU_MANTENEDORES_MAQUINAS', readAuthOnly: true },
   { prefix: '/api/ccostos', permission: 'MENU_MANTENEDORES_CCOSTOS', readAuthOnly: true },
   { prefix: '/api/tallas', permission: 'MENU_MANTENEDORES_TALLAS', readAuthOnly: true },
