@@ -20,49 +20,7 @@ interface MaquinaFicha {
   tipo_embrague_nombre?: string | null;
 }
 
-interface ExpedienteFicha {
-  idexpediente_86: number;
-  folio_86: string | null;
-  estado_86: string;
-  fecha_recepcion_86: string;
-  valor_reparacion_86: string | number | null;
-  repuesto_codigo: string | null;
-  repuesto_nombre: string | null;
-  rol: 'RETIRO' | 'INSTALACION' | 'AMBOS';
-}
-
-interface ResumenFicha {
-  total: number;
-  retiros: number;
-  instalaciones: number;
-  enProceso: number;
-  valorTotal: number;
-}
-
-const ESTADO_LABEL: Record<string, string> = {
-  MAQUINA_A_BODEGA: 'Máquina → Bodega',
-  BODEGA_A_PROVEEDOR: 'Bodega → Proveedor',
-  PROVEEDOR_A_BODEGA: 'Proveedor → Bodega',
-  BODEGA_A_MAQUINA: 'Bodega → Máquina',
-};
-const ROL_LABEL: Record<ExpedienteFicha['rol'], string> = {
-  RETIRO: 'Retiro',
-  INSTALACION: 'Instalación',
-  AMBOS: 'Retiro e instalación',
-};
-
 const txt = (v: unknown) => String(v ?? '').replace(/\s+/g, ' ').trim() || '—';
-const fecha = (v?: string | null) => {
-  const iso = v ? String(v).slice(0, 10) : '';
-  return /^\d{4}-\d{2}-\d{2}$/.test(iso) ? `${iso.slice(8, 10)}-${iso.slice(5, 7)}-${iso.slice(0, 4)}` : '—';
-};
-const money = (v: unknown) => {
-  if (v == null || v === '') return '—';
-  const n = Number(v);
-  return Number.isFinite(n)
-    ? n.toLocaleString('es-CL', { style: 'currency', currency: 'CLP', maximumFractionDigits: 0 })
-    : '—';
-};
 
 const Campos: React.FC<{ pares: Array<[string, string]> }> = ({ pares }) => (
   <dl className="ficha-fields">
@@ -82,8 +40,6 @@ interface Props {
 
 const FichaMaquinaPreview: React.FC<Props> = ({ idMaquina, onClose }) => {
   const [maq, setMaq] = useState<MaquinaFicha | null>(null);
-  const [expedientes, setExpedientes] = useState<ExpedienteFicha[]>([]);
-  const [resumen, setResumen] = useState<ResumenFicha | null>(null);
   const [descargando, setDescargando] = useState(false);
   const closeRef = useRef<HTMLButtonElement>(null);
 
@@ -94,11 +50,7 @@ const FichaMaquinaPreview: React.FC<Props> = ({ idMaquina, onClose }) => {
         const res = await apiFetch(apiUrl(`/maquinas/ficha/${idMaquina}`));
         const data = await res.json();
         if (!data.success || !data.data) throw new Error(data.error || 'No se pudo cargar la máquina');
-        if (vivo) {
-          setMaq(data.data.maquina);
-          setExpedientes(data.data.expedientes || []);
-          setResumen(data.data.resumen || null);
-        }
+        if (vivo) setMaq(data.data.maquina);
       } catch (err) {
         await showError('Error', err instanceof Error ? err.message : 'Error de conexión');
         onClose();
@@ -191,49 +143,6 @@ const FichaMaquinaPreview: React.FC<Props> = ({ idMaquina, onClose }) => {
                     ['Tipo de embrague', txt(maq.tipo_embrague_nombre)],
                   ]}
                 />
-              </section>
-
-              <section>
-                <h4 className="ficha-section">3. Historial de repuestos</h4>
-                {expedientes.length === 0 || !resumen ? (
-                  <p className="ficha-empty">Sin expedientes de repuesto registrados para esta máquina.</p>
-                ) : (
-                  <>
-                    <div className="ficha-stats">
-                      <div><strong>{resumen.total}</strong><span>Expedientes</span></div>
-                      <div><strong>{resumen.retiros}</strong><span>Retiros</span></div>
-                      <div><strong>{resumen.instalaciones}</strong><span>Instalaciones</span></div>
-                      <div><strong>{resumen.enProceso}</strong><span>En proceso</span></div>
-                      <div><strong>{money(resumen.valorTotal)}</strong><span>Valor total</span></div>
-                    </div>
-                    <div className="ficha-table-wrap">
-                      <table className="ficha-table">
-                        <thead>
-                          <tr>
-                            <th scope="col">Folio</th>
-                            <th scope="col">Repuesto</th>
-                            <th scope="col">Movimiento</th>
-                            <th scope="col">Estado</th>
-                            <th scope="col">Recepción</th>
-                            <th scope="col">Valor</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {expedientes.map((x) => (
-                            <tr key={x.idexpediente_86}>
-                              <td>{txt(x.folio_86)}</td>
-                              <td>{txt([x.repuesto_codigo, x.repuesto_nombre].filter(Boolean).join(' — '))}</td>
-                              <td>{ROL_LABEL[x.rol]}</td>
-                              <td>{ESTADO_LABEL[x.estado_86] || x.estado_86}</td>
-                              <td>{fecha(x.fecha_recepcion_86)}</td>
-                              <td className="ficha-num">{money(x.valor_reparacion_86)}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  </>
-                )}
               </section>
             </article>
           )}
