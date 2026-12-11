@@ -18,7 +18,11 @@ interface Maquina {
   tipo_11?: string | null;
   carroceria_11?: string | null;
   anofabricacion_11?: number | null;
+  idgeneracion_11?: number | null;
+  idtipo_embrague_11?: number | null;
   nombre_empresa?: string;
+  generacion_nombre?: string | null;
+  tipo_embrague_nombre?: string | null;
 }
 
 const SELECT_MAQUINA = `
@@ -36,15 +40,68 @@ const SELECT_MAQUINA = `
     m.tipo_11,
     m.carroceria_11,
     m.anofabricacion_11,
-    e.nombreempresa_15 AS nombre_empresa
+    m.idgeneracion_11,
+    m.idtipo_embrague_11,
+    e.nombreempresa_15 AS nombre_empresa,
+    g.nombre_106 AS generacion_nombre,
+    te.nombre_107 AS tipo_embrague_nombre
   FROM tbl_11_maquina m
   LEFT JOIN tbl_15_empresas e ON m.idempresa_11 = e.idempresa_15
+  LEFT JOIN tbl_106_generacion_maquina g ON m.idgeneracion_11 = g.idgeneracion_106
+  LEFT JOIN tbl_107_tipo_embrague te ON m.idtipo_embrague_11 = te.idtipo_embrague_107
 `;
 
 const RETURNING_MAQUINA = `
   idmaquina_11, numinterno_11, ppu_11, estado_11, descripcion_11, idempresa_11,
-  fabricante_11, modelo_11, nrochasis_11, nromotor_11, tipo_11, carroceria_11, anofabricacion_11
+  fabricante_11, modelo_11, nrochasis_11, nromotor_11, tipo_11, carroceria_11, anofabricacion_11,
+  idgeneracion_11, idtipo_embrague_11
 `;
+
+/** '' / null → null; número entero positivo → número; otro → error. */
+function parseIdOpcional(v: unknown): { ok: true; value: number | null } | { ok: false } {
+  if (v === undefined || v === null || v === '') return { ok: true, value: null };
+  const n = Number(v);
+  return Number.isInteger(n) && n > 0 ? { ok: true, value: n } : { ok: false };
+}
+
+/** Valida que los IDs de generación / embrague existan en su catálogo. */
+async function validarCatalogos(
+  idGeneracion: number | null | undefined,
+  idEmbrague: number | null | undefined
+): Promise<string | null> {
+  if (idGeneracion) {
+    const r = await pool.query('SELECT 1 FROM tbl_106_generacion_maquina WHERE idgeneracion_106 = $1', [idGeneracion]);
+    if (r.rowCount === 0) return 'La generación indicada no existe';
+  }
+  if (idEmbrague) {
+    const r = await pool.query('SELECT 1 FROM tbl_107_tipo_embrague WHERE idtipo_embrague_107 = $1', [idEmbrague]);
+    if (r.rowCount === 0) return 'El tipo de embrague indicado no existe';
+  }
+  return null;
+}
+
+/**
+ * Catálogos para los combos de la ficha técnica.
+ * Devuelve también los inactivos (con su flag) para mostrar el valor guardado de máquinas antiguas.
+ */
+export const getCatalogosMaquina = async (_req: Request, res: Response): Promise<void> => {
+  try {
+    const [gen, emb] = await Promise.all([
+      pool.query(
+        `SELECT idgeneracion_106 AS id, nombre_106 AS nombre, activo_106 AS activo
+         FROM tbl_106_generacion_maquina ORDER BY orden_106, nombre_106`
+      ),
+      pool.query(
+        `SELECT idtipo_embrague_107 AS id, nombre_107 AS nombre, activo_107 AS activo
+         FROM tbl_107_tipo_embrague ORDER BY orden_107, nombre_107`
+      ),
+    ]);
+    res.json({ success: true, data: { generaciones: gen.rows, tiposEmbrague: emb.rows } });
+  } catch (error) {
+    console.error('Error al obtener catálogos de máquina:', error);
+    res.status(500).json({ success: false, error: 'Error al obtener catálogos' });
+  }
+};
 
 function trimOrNull(v: unknown, maxLen?: number): string | null {
   if (v === undefined || v === null) return null;
@@ -271,6 +328,8 @@ export const createMaquina = async (req: Request, res: Response): Promise<void> 
       tipo_11,
       carroceria_11,
       anofabricacion_11,
+      idgeneracion_11,
+      idtipo_embrague_11,
     } = req.body;
 
     if (!numinterno_11 || !ppu_11 || !descripcion_11 || !idempresa_11) {
@@ -293,6 +352,18 @@ export const createMaquina = async (req: Request, res: Response): Promise<void> 
     const ano = parseAno(anofabricacion_11);
     if (!ano.ok) {
       res.status(400).json({ success: false, error: ano.error });
+      return;
+    }
+
+    const gen = parseIdOpcional(idgeneracion_11);
+    const emb = parseIdOpcional(idtipo_embrague_11);
+    if (!gen.ok || !emb.ok) {
+      res.status(400).json({ success: false, error: 'Generación o tipo de embrague inválido' });
+      return;
+    }
+    const errCatalogo = await validarCatalogos(gen.value, emb.value);
+    if (errCatalogo) {
+      res.status(400).json({ success: false, error: errCatalogo });
       return;
     }
 
@@ -327,8 +398,9 @@ export const createMaquina = async (req: Request, res: Response): Promise<void> 
     const insertQuery = `
       INSERT INTO tbl_11_maquina (
         numinterno_11, ppu_11, descripcion_11, idempresa_11, estado_11,
-        fabricante_11, modelo_11, nrochasis_11, nromotor_11, tipo_11, carroceria_11, anofabricacion_11
-      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+        fabricante_11, modelo_11, nrochasis_11, nromotor_11, tipo_11, carroceria_11, anofabricacion_11,
+        idgeneracion_11, idtipo_embrague_11
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
       RETURNING ${RETURNING_MAQUINA}
     `;
 
@@ -345,6 +417,8 @@ export const createMaquina = async (req: Request, res: Response): Promise<void> 
       trimOrNull(tipo_11, 40),
       trimOrNull(carroceria_11, 80),
       ano.value,
+      gen.value,
+      emb.value,
     ]);
 
     res.status(201).json({
@@ -388,6 +462,8 @@ export const updateMaquina = async (req: Request, res: Response): Promise<void> 
       tipo_11,
       carroceria_11,
       anofabricacion_11,
+      idgeneracion_11,
+      idtipo_embrague_11,
     } = req.body;
 
     const maquinaCheck = await pool.query(
@@ -423,6 +499,20 @@ export const updateMaquina = async (req: Request, res: Response): Promise<void> 
         return;
       }
       anoValue = ano.value;
+    }
+
+    const gen = idgeneracion_11 !== undefined ? parseIdOpcional(idgeneracion_11) : null;
+    const emb = idtipo_embrague_11 !== undefined ? parseIdOpcional(idtipo_embrague_11) : null;
+    if ((gen && !gen.ok) || (emb && !emb.ok)) {
+      res.status(400).json({ success: false, error: 'Generación o tipo de embrague inválido' });
+      return;
+    }
+    const genValue = gen && gen.ok ? gen.value : undefined;
+    const embValue = emb && emb.ok ? emb.value : undefined;
+    const errCatalogo = await validarCatalogos(genValue, embValue);
+    if (errCatalogo) {
+      res.status(400).json({ success: false, error: errCatalogo });
+      return;
     }
 
     if (numinterno_11 !== undefined) {
@@ -471,6 +561,8 @@ export const updateMaquina = async (req: Request, res: Response): Promise<void> 
     if (tipo_11 !== undefined) push('tipo_11', trimOrNull(tipo_11, 40));
     if (carroceria_11 !== undefined) push('carroceria_11', trimOrNull(carroceria_11, 80));
     if (anoValue !== undefined) push('anofabricacion_11', anoValue);
+    if (genValue !== undefined) push('idgeneracion_11', genValue);
+    if (embValue !== undefined) push('idtipo_embrague_11', embValue);
 
     if (updates.length === 0) {
       res.status(400).json({ success: false, error: 'No se proporcionaron campos para actualizar' });

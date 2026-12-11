@@ -5,7 +5,8 @@ import {
   createMaquina,
   updateMaquina,
   deleteMaquina,
-  getReporteMaquinasPdf
+  getReporteMaquinasPdf,
+  getCatalogosMaquina
 } from '../controllers/maquinaController.js';
 
 const router = Router();
@@ -22,6 +23,12 @@ router.get('/', getAllMaquinas);
  * @desc    PDF del listado (ids en el orden de la vista previa)
  */
 router.get('/reporte/pdf', getReporteMaquinasPdf);
+
+/**
+ * @route   GET /api/maquinas/catalogos
+ * @desc    Generaciones y tipos de embrague para la ficha técnica
+ */
+router.get('/catalogos', getCatalogosMaquina);
 
 /**
  * @route   GET /api/maquinas/:id

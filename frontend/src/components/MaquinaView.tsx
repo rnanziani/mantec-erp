@@ -21,7 +21,22 @@ interface Maquina {
   tipo_11?: string | null;
   carroceria_11?: string | null;
   anofabricacion_11?: number | null;
+  idgeneracion_11?: number | null;
+  idtipo_embrague_11?: number | null;
   nombre_empresa?: string;
+  generacion_nombre?: string | null;
+  tipo_embrague_nombre?: string | null;
+}
+
+interface OpcionCatalogo {
+  id: number;
+  nombre: string;
+  activo: boolean;
+}
+
+/** Activos + el valor guardado aunque esté inactivo (para no perderlo al editar). */
+function opcionesVisibles(catalogo: OpcionCatalogo[], seleccionado: string): OpcionCatalogo[] {
+  return catalogo.filter((o) => o.activo || String(o.id) === seleccionado);
 }
 
 interface Empresa {
@@ -56,6 +71,10 @@ const MaquinaView: React.FC = () => {
   const [tipo, setTipo] = useState('');
   const [carroceria, setCarroceria] = useState('');
   const [anofabricacion, setAnofabricacion] = useState('');
+  const [idgeneracion, setIdgeneracion] = useState('');
+  const [idtipoEmbrague, setIdtipoEmbrague] = useState('');
+  const [generaciones, setGeneraciones] = useState<OpcionCatalogo[]>([]);
+  const [tiposEmbrague, setTiposEmbrague] = useState<OpcionCatalogo[]>([]);
 
   const [filtro, setFiltro] = useState('');
   const [filtroFabricante, setFiltroFabricante] = useState('');
@@ -78,7 +97,21 @@ const MaquinaView: React.FC = () => {
   useEffect(() => {
     fetchMaquinas();
     fetchEmpresas();
+    fetchCatalogos();
   }, []);
+
+  const fetchCatalogos = async () => {
+    try {
+      const response = await fetch(`${API_URL}/catalogos`);
+      const data = await response.json();
+      if (data.success) {
+        setGeneraciones(data.data.generaciones || []);
+        setTiposEmbrague(data.data.tiposEmbrague || []);
+      }
+    } catch (error) {
+      console.error('Error al cargar catálogos de máquina:', error);
+    }
+  };
 
   const fetchMaquinas = async () => {
     setLoading(true);
@@ -154,6 +187,8 @@ const MaquinaView: React.FC = () => {
           tipo_11: tipo.trim() || null,
           carroceria_11: carroceria.trim() || null,
           anofabricacion_11: ano,
+          idgeneracion_11: idgeneracion ? Number(idgeneracion) : null,
+          idtipo_embrague_11: idtipoEmbrague ? Number(idtipoEmbrague) : null,
         }),
       });
 
@@ -209,6 +244,8 @@ const MaquinaView: React.FC = () => {
     setAnofabricacion(
       maquina.anofabricacion_11 != null ? String(maquina.anofabricacion_11) : ''
     );
+    setIdgeneracion(maquina.idgeneracion_11 ? String(maquina.idgeneracion_11) : '');
+    setIdtipoEmbrague(maquina.idtipo_embrague_11 ? String(maquina.idtipo_embrague_11) : '');
     setShowForm(true);
   };
 
@@ -225,6 +262,8 @@ const MaquinaView: React.FC = () => {
     setTipo('');
     setCarroceria('');
     setAnofabricacion('');
+    setIdgeneracion('');
+    setIdtipoEmbrague('');
     setEditingId(null);
     setShowForm(false);
   };
@@ -437,6 +476,8 @@ const MaquinaView: React.FC = () => {
       'Año': m.anofabricacion_11 ?? '',
       Tipo: m.tipo_11 || '',
       'Carrocería': m.carroceria_11 || '',
+      'Generación': m.generacion_nombre || '',
+      'Tipo embrague': m.tipo_embrague_nombre || '',
       'N° chasis': m.nrochasis_11 || '',
       'N° motor': m.nromotor_11 || '',
       Empresa: m.nombre_empresa || '',
@@ -736,13 +777,47 @@ const MaquinaView: React.FC = () => {
                   aria-label="Carrocería"
                 />
               </div>
-              <div className="form-group" style={{ display: 'flex', alignItems: 'end' }}>
-                <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+              <div className="form-group">
+                <label htmlFor="maq-generacion">Generación</label>
+                <select
+                  id="maq-generacion"
+                  className="form-input"
+                  value={idgeneracion}
+                  onChange={(e) => setIdgeneracion(e.target.value)}
+                >
+                  <option value="">Sin especificar</option>
+                  {opcionesVisibles(generaciones, idgeneracion).map((g) => (
+                    <option key={g.id} value={String(g.id)}>
+                      {g.nombre}{g.activo ? '' : ' (inactivo)'}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="form-group">
+                <label htmlFor="maq-embrague">Tipo de embrague</label>
+                <select
+                  id="maq-embrague"
+                  className="form-input"
+                  value={idtipoEmbrague}
+                  onChange={(e) => setIdtipoEmbrague(e.target.value)}
+                >
+                  <option value="">Sin especificar</option>
+                  {opcionesVisibles(tiposEmbrague, idtipoEmbrague).map((t) => (
+                    <option key={t.id} value={String(t.id)}>
+                      {t.nombre}{t.activo ? '' : ' (inactivo)'}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="form-row form-row-1">
+              <div className="form-group">
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <input
                     type="checkbox"
                     checked={estado}
                     onChange={(e) => setEstado(e.target.checked)}
-                    aria-label="Estado activo"
                   />
                   Estado activo
                 </label>
