@@ -32,6 +32,7 @@ CREATE TABLE IF NOT EXISTS public.tbl_74_tipo_dano_neumatico (
   iddano_neumatico_74 serial4 NOT NULL,
   codigo_74 varchar(20) NOT NULL,
   descripcion_74 varchar(120) NOT NULL,
+  orden_74 int4 NOT NULL DEFAULT 1,
   activo_74 bool DEFAULT true NOT NULL,
   creado_en timestamptz DEFAULT CURRENT_TIMESTAMP NOT NULL,
   actualizado_en timestamptz DEFAULT CURRENT_TIMESTAMP NOT NULL,
@@ -364,15 +365,15 @@ BEGIN
   END IF;
 END $$;
 
-INSERT INTO public.tbl_74_tipo_dano_neumatico (codigo_74, descripcion_74)
-SELECT v.codigo, v.descripcion
+INSERT INTO public.tbl_74_tipo_dano_neumatico (codigo_74, descripcion_74, orden_74)
+SELECT v.codigo, v.descripcion, v.orden
 FROM (VALUES
-  ('DESGASTE', 'Desgaste irregular o al limite'),
-  ('PONCHADURA', 'Ponchadura / perdida de aire'),
-  ('CORTE', 'Corte en banda o flanco'),
-  ('SEPARACION', 'Separacion de banda'),
-  ('REVENTON', 'Reventon')
-) AS v(codigo, descripcion)
+  ('REVENTON', 'Reventon', 1),
+  ('SEPARACION', 'Separacion de banda', 2),
+  ('CORTE', 'Corte en banda o flanco', 3),
+  ('PONCHADURA', 'Ponchadura / perdida de aire', 4),
+  ('DESGASTE', 'Desgaste irregular o al limite', 5)
+) AS v(codigo, descripcion, orden)
 WHERE NOT EXISTS (
   SELECT 1 FROM public.tbl_74_tipo_dano_neumatico t WHERE t.codigo_74 = v.codigo
 );

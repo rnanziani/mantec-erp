@@ -12,7 +12,17 @@ interface Row {
   id: number;
   codigo: string;
   descripcion: string;
+  orden: number;
   activo: boolean;
+  creado: string;
+  actualizado: string;
+}
+
+function fechaCatalogo(valor: string): string {
+  if (!valor) return '—';
+  const fecha = new Date(valor);
+  if (Number.isNaN(fecha.getTime())) return valor.slice(0, 16).replace('T', ' ');
+  return fecha.toLocaleString('es-CL', { dateStyle: 'short', timeStyle: 'short' });
 }
 
 interface ApiResponse<T = unknown> {
@@ -30,7 +40,10 @@ const CFG = {
       id: Number(r.iddano_neumatico_74),
       codigo: String(r.codigo_74),
       descripcion: String(r.descripcion_74),
+      orden: Number(r.orden_74) || 0,
       activo: Boolean(r.activo_74),
+      creado: String(r.creado_en || ''),
+      actualizado: String(r.actualizado_en || ''),
     }),
     body: (codigo: string, descripcion: string, activo: boolean) => ({
       codigo_74: codigo,
@@ -46,7 +59,10 @@ const CFG = {
       id: Number(r.iddano_llanta_75),
       codigo: String(r.codigo_75),
       descripcion: String(r.descripcion_75),
+      orden: 0,
       activo: Boolean(r.activo_75),
+      creado: String(r.creado_en || ''),
+      actualizado: String(r.actualizado_en || ''),
     }),
     body: (codigo: string, descripcion: string, activo: boolean) => ({
       codigo_75: codigo,
@@ -66,6 +82,7 @@ const TipoDanoCatalogoView: React.FC<{ kind: Kind }> = ({ kind }) => {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [codigo, setCodigo] = useState('');
   const [descripcion, setDescripcion] = useState('');
+  const [orden, setOrden] = useState('1');
   const [activo, setActivo] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
@@ -93,8 +110,16 @@ const TipoDanoCatalogoView: React.FC<{ kind: Kind }> = ({ kind }) => {
 
   const filtered = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
-    return items.filter((p) => p.codigo.toLowerCase().includes(q) || p.descripcion.toLowerCase().includes(q));
-  }, [items, searchTerm]);
+    const lista = items.filter(
+      (p) =>
+        p.codigo.toLowerCase().includes(q) ||
+        p.descripcion.toLowerCase().includes(q) ||
+        String(p.id).includes(q) ||
+        String(p.orden).includes(q)
+    );
+    if (kind !== 'neumatico') return lista;
+    return [...lista].sort((a, b) => a.orden - b.orden || a.codigo.localeCompare(b.codigo));
+  }, [items, searchTerm, kind]);
 
   const pageItems = filtered.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
   const totalPages = Math.ceil(filtered.length / itemsPerPage) || 1;
@@ -102,6 +127,7 @@ const TipoDanoCatalogoView: React.FC<{ kind: Kind }> = ({ kind }) => {
   const resetForm = () => {
     setCodigo('');
     setDescripcion('');
+    setOrden(String(Math.max(0, ...items.map((p) => p.orden)) + 1));
     setActivo(true);
     setEditingId(null);
     setShowForm(false);
@@ -113,10 +139,19 @@ const TipoDanoCatalogoView: React.FC<{ kind: Kind }> = ({ kind }) => {
       await showError('Validación', 'Código y descripción son requeridos');
       return;
     }
+    const ordenNum = Number(orden);
+    if (kind === 'neumatico' && (!Number.isInteger(ordenNum) || ordenNum < 1)) {
+      await showError('Validación', 'El orden debe ser un entero mayor o igual a 1. El 1 es el daño mayor.');
+      return;
+    }
+    const cuerpo = {
+      ...cfg.body(codigo.trim().toUpperCase(), descripcion.trim().toUpperCase(), activo),
+      ...(kind === 'neumatico' ? { orden_74: ordenNum } : {}),
+    };
     const res = await apiFetch(editingId ? `${API_URL}/${editingId}` : API_URL, {
       method: editingId ? 'PUT' : 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(cfg.body(codigo.trim().toUpperCase(), descripcion.trim().toUpperCase(), activo)),
+      body: JSON.stringify(cuerpo),
     });
     const data: ApiResponse = await res.json();
     if (data.success) {
@@ -154,9 +189,13 @@ const TipoDanoCatalogoView: React.FC<{ kind: Kind }> = ({ kind }) => {
             onClick={() =>
               exportToExcel(
                 filtered.map((p) => ({
+                  ID: p.id,
                   Código: p.codigo.toUpperCase(),
                   Descripción: p.descripcion.toUpperCase(),
+                  ...(kind === 'neumatico' ? { Orden: p.orden } : {}),
                   Activo: p.activo ? 'SÍ' : 'NO',
+                  Creado: fechaCatalogo(p.creado),
+                  Actualizado: fechaCatalogo(p.actualizado),
                 })),
                 cfg.exportName,
                 cfg.title
@@ -184,6 +223,23 @@ const TipoDanoCatalogoView: React.FC<{ kind: Kind }> = ({ kind }) => {
                 style={{ textTransform: 'uppercase' }}
               />
             </div>
+            {kind === 'neumatico' ? (
+              <div className="form-group">
+                <label htmlFor="dano-orden-neumatico">Orden *</label>
+                <input
+                  id="dano-orden-neumatico"
+                  className="form-input"
+                  type="number"
+                  min={1}
+                  step={1}
+                  value={orden}
+                  onChange={(e) => setOrden(e.target.value)}
+                  required
+                  aria-describedby="dano-orden-hint"
+                />
+                <small id="dano-orden-hint">1 es el daño mayor. El número no se puede repetir.</small>
+              </div>
+            ) : null}
             <div className="form-group">
               <label htmlFor={`dano-desc-${kind}`}>Descripción *</label>
               <input
@@ -209,21 +265,35 @@ const TipoDanoCatalogoView: React.FC<{ kind: Kind }> = ({ kind }) => {
         <div className="table-container">
           <table className="data-table">
             <thead>
-              <tr><th>Código</th><th>Descripción</th><th>Activo</th><th>Acciones</th></tr>
+              <tr>
+                <th>ID</th>
+                <th>Código</th>
+                <th>Descripción</th>
+                {kind === 'neumatico' ? <th>Orden</th> : null}
+                <th>Activo</th>
+                <th>Creado</th>
+                <th>Actualizado</th>
+                <th>Acciones</th>
+              </tr>
             </thead>
             <tbody>
               {pageItems.length === 0 ? (
-                <tr><td colSpan={4} className="no-data">Sin registros</td></tr>
+                <tr><td colSpan={kind === 'neumatico' ? 8 : 7} className="no-data">Sin registros</td></tr>
               ) : pageItems.map((p) => (
                 <tr key={p.id}>
+                  <td>{p.id}</td>
                   <td><strong>{p.codigo.toUpperCase()}</strong></td>
                   <td>{p.descripcion.toUpperCase()}</td>
+                  {kind === 'neumatico' ? <td>{p.orden}</td> : null}
                   <td>{p.activo ? 'SÍ' : 'NO'}</td>
+                  <td>{fechaCatalogo(p.creado)}</td>
+                  <td>{fechaCatalogo(p.actualizado)}</td>
                   <td className="actions">
                     <button type="button" className="btn-edit" aria-label={`Editar ${p.codigo}`} onClick={() => {
                       setEditingId(p.id);
                       setCodigo(p.codigo.toUpperCase());
                       setDescripcion(p.descripcion.toUpperCase());
+                      setOrden(String(p.orden || 1));
                       setActivo(p.activo);
                       setShowForm(true);
                     }}>✏️</button>
