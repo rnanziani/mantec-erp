@@ -29,6 +29,8 @@ interface Neumatico {
   modelo_31?: string | null;
   medida_31?: string | null;
   precio_compra_31?: number | string | null;
+  profundidad_nueva_31?: number | string | null;
+  presion_optima_31?: number | string | null;
   marca_32?: string;
   diametro_32?: number;
   estado_33?: string;
@@ -49,9 +51,14 @@ interface FilaExcel {
   modelo: string;
   medida: string;
   precio: string;
+  profundidad: string;
+  presion: string;
   idMarca: number;
   error: string;
 }
+
+const PROFUNDIDAD_NUEVA_DEFAULT = '16';
+const PRESION_OPTIMA_DEFAULT = '120';
 
 interface ApiResponse<T = unknown> {
   success: boolean;
@@ -85,6 +92,8 @@ function campoDeClave(k: string): keyof Omit<FilaExcel, 'idMarca' | 'error'> | n
   if (k.includes('modelo')) return 'modelo';
   if (k.includes('medida')) return 'medida';
   if (k.includes('precio') || k.includes('costo') || k === 'valor') return 'precio';
+  if (k.includes('profundidad') || k.includes('banda') || k === 'mm') return 'profundidad';
+  if (k.includes('presion') || k.includes('psi') || k === 'presionoptima') return 'presion';
   if (k.includes('codigo') || k === 'sku' || k === 'cod') {
     if (k.includes('fuego') || k.includes('neumatico')) return 'fuego';
     return 'codigo';
@@ -103,6 +112,20 @@ function parsePrecioExcel(raw: unknown): number | null | false {
   const n = Number(numStr);
   if (!Number.isFinite(n) || n < 0) return false;
   return Math.round(n * 100) / 100;
+}
+
+/** Vacío → null (el backend usa 16 o 120); fuera de rango → false. */
+function parseReferenciaExcel(raw: unknown, min: number, max: number): number | null | false {
+  const cleaned = String(raw ?? '')
+    .trim()
+    .replace(/[^\d.,]/g, '');
+  if (!cleaned) return null;
+  let numStr = cleaned;
+  if (/^\d{1,3}(\.\d{3})+$/.test(cleaned)) numStr = cleaned.replace(/\./g, '');
+  else if (cleaned.includes(',')) numStr = cleaned.replace(/\./g, '').replace(',', '.');
+  const n = Number(numStr);
+  if (!Number.isFinite(n) || n < min || n > max) return false;
+  return Math.round(n * 10) / 10;
 }
 
 /** Ancho del Excel: 315/80 R22.5 → 315. Distingue AUSTONE 295 de AUSTONE 315. */
@@ -185,6 +208,8 @@ const NeumaticoView: React.FC = () => {
   const [modelo, setModelo] = useState<string>('');
   const [medida, setMedida] = useState<string>('');
   const [precioCompra, setPrecioCompra] = useState<string>('');
+  const [profundidadNueva, setProfundidadNueva] = useState<string>(PROFUNDIDAD_NUEVA_DEFAULT);
+  const [presionOptima, setPresionOptima] = useState<string>(PRESION_OPTIMA_DEFAULT);
   const [fechaIngreso, setFechaIngreso] = useState<string>(fechaChileHoy());
   const [observaciones, setObservaciones] = useState<string>('');
   const [editingId, setEditingId] = useState<number | null>(null);
@@ -272,6 +297,8 @@ const NeumaticoView: React.FC = () => {
         n.medida_31?.toLowerCase().includes(q) ||
         n.codigo_proveedor_31?.toLowerCase().includes(q) ||
         n.observaciones_31?.toLowerCase().includes(q) ||
+        String(n.profundidad_nueva_31 ?? '').includes(q) ||
+        String(n.presion_optima_31 ?? '').includes(q) ||
         keywordsNeumatico(n).toLowerCase().includes(q);
       const matchesMarca = !filterMarca || n.id_marca_31 === Number(filterMarca);
       return matchesSearch && matchesMarca;
@@ -326,8 +353,24 @@ const NeumaticoView: React.FC = () => {
     return n.toLocaleString('es-CL', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
   };
 
+  const parseReferenciaForm = (raw: string, min: number, max: number): number | false => {
+    const parsed = parseReferenciaExcel(raw, min, max);
+    if (parsed === false) return false;
+    if (parsed == null) return false;
+    return parsed;
+  };
+
+  const formatReferencia = (v: number | string | null | undefined, unidad: string): string => {
+    if (v == null || v === '') return '—';
+    const n = Number(v);
+    if (!Number.isFinite(n)) return '—';
+    return `${n.toLocaleString('es-CL', { minimumFractionDigits: 0, maximumFractionDigits: 1 })} ${unidad}`;
+  };
+
   const payloadUno = () => {
     const precio = parsePrecioForm();
+    const profundidad = parseReferenciaForm(profundidadNueva, 0.1, 40);
+    const presion = parseReferenciaForm(presionOptima, 1, 200);
     return {
       id_marca_31: Number(selectedMarca),
       fecha_ingreso_31: fechaIngreso || undefined,
@@ -337,6 +380,8 @@ const NeumaticoView: React.FC = () => {
       modelo_31: modelo.trim() || undefined,
       medida_31: medida.trim() || undefined,
       precio_compra_31: precio === false ? undefined : precio,
+      profundidad_nueva_31: profundidad === false ? undefined : profundidad,
+      presion_optima_31: presion === false ? undefined : presion,
       sin_numero: !editingId && sinNumero ? true : undefined,
     };
   };
@@ -368,6 +413,14 @@ const NeumaticoView: React.FC = () => {
     }
     if (parsePrecioForm() === false) {
       await showError('Precio', 'Ingrese un precio válido (≥ 0) o déjelo vacío');
+      return;
+    }
+    if (parseReferenciaForm(profundidadNueva, 0.1, 40) === false) {
+      await showError('Profundidad', 'Ingrese la profundidad de nuevo en mm (ej. 16 o 18)');
+      return;
+    }
+    if (parseReferenciaForm(presionOptima, 1, 200) === false) {
+      await showError('Presión', 'Ingrese la presión óptima en PSI (ej. 120)');
       return;
     }
     try {
@@ -419,6 +472,8 @@ const NeumaticoView: React.FC = () => {
       setSaving(true);
       const items = filasExcel.map((f) => {
         const precio = parsePrecioExcel(f.precio);
+        const profundidad = parseReferenciaExcel(f.profundidad, 0.1, 40);
+        const presion = parseReferenciaExcel(f.presion, 1, 200);
         return {
           id_marca_31: f.idMarca,
           cod_neumatico_31: f.fuego,
@@ -426,6 +481,8 @@ const NeumaticoView: React.FC = () => {
           modelo_31: f.modelo || undefined,
           medida_31: f.medida || undefined,
           precio_compra_31: precio === false ? null : precio,
+          profundidad_nueva_31: profundidad === false || profundidad == null ? null : profundidad,
+          presion_optima_31: presion === false || presion == null ? null : presion,
           fecha_ingreso_31: fechaIngreso || undefined,
           observaciones_31: observaciones.trim() || undefined,
         };
@@ -466,6 +523,14 @@ const NeumaticoView: React.FC = () => {
       await showError('Precio', 'Ingrese un precio válido (≥ 0) o déjelo vacío');
       return;
     }
+    if (parseReferenciaForm(profundidadNueva, 0.1, 40) === false) {
+      await showError('Profundidad', 'Ingrese la profundidad de nuevo en mm (ej. 16 o 18)');
+      return;
+    }
+    if (parseReferenciaForm(presionOptima, 1, 200) === false) {
+      await showError('Presión', 'Ingrese la presión óptima en PSI (ej. 120)');
+      return;
+    }
     try {
       setError('');
       setSaving(true);
@@ -481,6 +546,8 @@ const NeumaticoView: React.FC = () => {
           modelo_31: body.modelo_31,
           medida_31: body.medida_31,
           precio_compra_31: body.precio_compra_31 ?? null,
+          profundidad_nueva_31: body.profundidad_nueva_31 ?? Number(PROFUNDIDAD_NUEVA_DEFAULT),
+          presion_optima_31: body.presion_optima_31 ?? Number(PRESION_OPTIMA_DEFAULT),
           bloquea_ocupacion_31: !sinNumero,
         }),
       });
@@ -531,6 +598,16 @@ const NeumaticoView: React.FC = () => {
         ? String(Number(n.precio_compra_31))
         : ''
     );
+    setProfundidadNueva(
+      n.profundidad_nueva_31 != null && n.profundidad_nueva_31 !== ''
+        ? String(Number(n.profundidad_nueva_31))
+        : PROFUNDIDAD_NUEVA_DEFAULT
+    );
+    setPresionOptima(
+      n.presion_optima_31 != null && n.presion_optima_31 !== ''
+        ? String(Number(n.presion_optima_31))
+        : PRESION_OPTIMA_DEFAULT
+    );
     setFechaIngreso(n.fecha_ingreso_31 ? String(n.fecha_ingreso_31).slice(0, 10) : fechaChileHoy());
     setObservaciones(n.observaciones_31 || '');
     setSinNumero(permiteRepetirPosicion(n));
@@ -549,6 +626,8 @@ const NeumaticoView: React.FC = () => {
     setModelo('');
     setMedida('');
     setPrecioCompra('');
+    setProfundidadNueva(PROFUNDIDAD_NUEVA_DEFAULT);
+    setPresionOptima(PRESION_OPTIMA_DEFAULT);
     setFechaIngreso(fechaChileHoy());
     setObservaciones('');
     setEditingId(null);
@@ -604,12 +683,15 @@ const NeumaticoView: React.FC = () => {
         modelo: '',
         medida: '',
         precio: '',
+        profundidad: '',
+        presion: '',
       };
       for (const [h, val] of Object.entries(row)) {
         const campo = mapCampos.get(h) || campoDeClave(claveCol(h));
         if (!campo) continue;
         const texto = String(val ?? '').trim();
-        leido[campo] = campo === 'precio' ? texto : texto.toUpperCase();
+        const numerico = campo === 'precio' || campo === 'profundidad' || campo === 'presion';
+        leido[campo] = numerico ? texto : texto.toUpperCase();
       }
       if (!leido.fuego && !leido.marcaExcel && !leido.codigo) continue;
 
@@ -628,6 +710,12 @@ const NeumaticoView: React.FC = () => {
       if (!errorFila && parsePrecioExcel(leido.precio) === false) {
         errorFila = 'Precio inválido (≥ 0 o vacío)';
       }
+      if (!errorFila && parseReferenciaExcel(leido.profundidad, 0.1, 40) === false) {
+        errorFila = 'Profundidad inválida (mm, o vacía = 16)';
+      }
+      if (!errorFila && parseReferenciaExcel(leido.presion, 1, 200) === false) {
+        errorFila = 'Presión inválida (PSI, o vacía = 120)';
+      }
 
       filas.push({
         fuego: leido.fuego,
@@ -636,6 +724,8 @@ const NeumaticoView: React.FC = () => {
         modelo: leido.modelo,
         medida: leido.medida,
         precio: leido.precio,
+        profundidad: leido.profundidad,
+        presion: leido.presion,
         idMarca: marca?.id_marca_32 || 0,
         error: errorFila,
       });
@@ -645,7 +735,7 @@ const NeumaticoView: React.FC = () => {
     if (filas.length === 0) {
       await showError(
         'Excel',
-        'No se leyeron filas. Columnas: N° Fuego, Código, Marca, Modelo, Medida, Precio'
+        'No se leyeron filas. Columnas: N° Fuego, Código, Marca, Modelo, Medida, Precio, Profundidad, Presión'
       );
     }
   };
@@ -672,6 +762,8 @@ const NeumaticoView: React.FC = () => {
       Modelo: n.modelo_31 || '',
       Medida: n.medida_31 || '',
       'Precio compra': n.precio_compra_31 != null ? Number(n.precio_compra_31) : '',
+      'Profundidad nuevo (mm)': n.profundidad_nueva_31 != null ? Number(n.profundidad_nueva_31) : 16,
+      'Presión óptima (PSI)': n.presion_optima_31 != null ? Number(n.presion_optima_31) : 120,
       'Código proveedor': n.codigo_proveedor_31 || '',
       'Fecha Ingreso': n.fecha_ingreso_31 ? String(n.fecha_ingreso_31).slice(0, 10) : '-',
       Observaciones: n.observaciones_31 || '',
@@ -768,8 +860,8 @@ const NeumaticoView: React.FC = () => {
           {!editingId && modoAlta === 'masiva' && (
             <p className="form-help-text">
               Cada fila del Excel es una cubierta. Columnas: N° Fuego (T261), Código (5202), Marca
-              (BRIDGESTONE), Modelo (R152), Medida (315/80 R22.5). La marca debe existir en el
-              catálogo; no se inventan códigos TS-.
+              (BRIDGESTONE), Modelo (R152), Medida (315/80 R22.5). Opcionales: Precio, Profundidad
+              (vacía = 16 mm) y Presión (vacía = 120 PSI). La marca debe existir en el catálogo.
             </p>
           )}
           <form onSubmit={editingId ? handleUpdate : handleCreate}>
@@ -831,6 +923,8 @@ const NeumaticoView: React.FC = () => {
                           <th scope="col">MODELO</th>
                           <th scope="col">MEDIDA</th>
                           <th scope="col">PRECIO</th>
+                          <th scope="col">mm NUEVO</th>
+                          <th scope="col">PSI</th>
                           <th scope="col">CATÁLOGO</th>
                         </tr>
                       </thead>
@@ -843,6 +937,8 @@ const NeumaticoView: React.FC = () => {
                             <td>{f.modelo || '—'}</td>
                             <td>{f.medida || '—'}</td>
                             <td className="neumatico-precio">{f.precio || '—'}</td>
+                            <td className="neumatico-precio">{f.profundidad || '16'}</td>
+                            <td className="neumatico-precio">{f.presion || '120'}</td>
                             <td>
                               {f.error
                                 ? f.error
@@ -959,6 +1055,36 @@ const NeumaticoView: React.FC = () => {
                   </small>
                 </div>
                 <div className="form-group">
+                  <label htmlFor="profundidadNueva">Profundidad nuevo (mm)</label>
+                  <input
+                    id="profundidadNueva"
+                    className="form-input"
+                    value={profundidadNueva}
+                    onChange={(e) => setProfundidadNueva(e.target.value)}
+                    placeholder="16"
+                    inputMode="decimal"
+                    aria-describedby="profundidad-hint"
+                  />
+                  <small id="profundidad-hint" className="form-hint">
+                    Profundidad de fábrica. Flota: 16 mm. Algunos modelos: 18 mm.
+                  </small>
+                </div>
+                <div className="form-group">
+                  <label htmlFor="presionOptima">Presión óptima (PSI)</label>
+                  <input
+                    id="presionOptima"
+                    className="form-input"
+                    value={presionOptima}
+                    onChange={(e) => setPresionOptima(e.target.value)}
+                    placeholder="120"
+                    inputMode="decimal"
+                    aria-describedby="presion-hint"
+                  />
+                  <small id="presion-hint" className="form-hint">
+                    Presión de trabajo recomendada. Flota actual: 120 PSI.
+                  </small>
+                </div>
+                <div className="form-group">
                   <label htmlFor="fechaIngreso">Fecha de Ingreso:</label>
                   <input
                     id="fechaIngreso"
@@ -1042,6 +1168,12 @@ const NeumaticoView: React.FC = () => {
                   <th onClick={() => handleSort('precio_compra_31')} className="sortable" scope="col">
                     PRECIO
                   </th>
+                  <th onClick={() => handleSort('profundidad_nueva_31')} className="sortable" scope="col">
+                    mm NUEVO
+                  </th>
+                  <th onClick={() => handleSort('presion_optima_31')} className="sortable" scope="col">
+                    PSI
+                  </th>
                   <th onClick={() => handleSort('codigo_proveedor_31')} className="sortable" scope="col">
                     CÓD. PROV.
                   </th>
@@ -1054,7 +1186,7 @@ const NeumaticoView: React.FC = () => {
               <tbody>
                 {currentItems.length === 0 ? (
                   <tr>
-                    <td colSpan={9} className="no-data">
+                    <td colSpan={11} className="no-data">
                       {searchTerm || filterMarca
                         ? '📋 No se encontraron neumáticos con los filtros aplicados'
                         : '📋 No hay neumáticos registrados'}
@@ -1071,6 +1203,8 @@ const NeumaticoView: React.FC = () => {
                       <td>{n.modelo_31 || '-'}</td>
                       <td>{n.medida_31 || '-'}</td>
                       <td className="neumatico-precio">{formatPrecio(n.precio_compra_31)}</td>
+                      <td className="neumatico-precio">{formatReferencia(n.profundidad_nueva_31, 'mm')}</td>
+                      <td className="neumatico-precio">{formatReferencia(n.presion_optima_31, 'PSI')}</td>
                       <td>{n.codigo_proveedor_31 || '-'}</td>
                       <td>{n.fecha_ingreso_31 ? String(n.fecha_ingreso_31).slice(0, 10) : '-'}</td>
                       <td className="actions">

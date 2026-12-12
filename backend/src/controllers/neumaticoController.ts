@@ -23,6 +23,8 @@ const SELECT_NEU = `SELECT
         n.modelo_31,
         n.medida_31,
         n.precio_compra_31,
+        n.profundidad_nueva_31,
+        n.presion_optima_31,
         n.bloquea_ocupacion_31,
         m.marca_32,
         m.diametro_32,
@@ -33,7 +35,10 @@ const SELECT_NEU = `SELECT
 
 const RETURNING_NEU = `id_neumatico_31, cod_neumatico_31, id_marca_31, id_estado_31,
                  fecha_ingreso_31, observaciones_31, codigo_proveedor_31, modelo_31, medida_31,
-                 precio_compra_31, bloquea_ocupacion_31`;
+                 precio_compra_31, profundidad_nueva_31, presion_optima_31, bloquea_ocupacion_31`;
+
+const PROFUNDIDAD_NUEVA_DEFAULT = 16;
+const PRESION_OPTIMA_DEFAULT = 120;
 
 /** null = sin precio; undefined = no tocar en UPDATE. */
 function parsePrecioCompra(raw: unknown): number | null | undefined {
@@ -44,6 +49,19 @@ function parsePrecioCompra(raw: unknown): number | null | undefined {
     throw new Error('precio_compra_31 inválido (use número ≥ 0 o vacío)');
   }
   return Math.round(n * 100) / 100;
+}
+
+/** Vacío → default; inválido → error. */
+function parseReferenciaFabrica(
+  raw: unknown,
+  opts: { campo: string; fallback: number; min: number; max: number }
+): number {
+  if (raw === undefined || raw === null || raw === '') return opts.fallback;
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n < opts.min || n > opts.max) {
+    throw new Error(`${opts.campo} inválido (use un número entre ${opts.min} y ${opts.max})`);
+  }
+  return Math.round(n * 10) / 10;
 }
 
 function pgErr(error: unknown): { code?: string; message?: string; constraint?: string } {
@@ -93,6 +111,13 @@ function mensajePgNeumatico(error: unknown): { status: number; error: string; me
       message: 'En DBeaver ejecute database/alter_tbl_31_precio_compra.sql con Alt+X.',
     };
   }
+  if (e.code === '42703' && /profundidad_nueva_31|presion_optima_31/i.test(e.message || '')) {
+    return {
+      status: 500,
+      error: 'Faltan columnas de fábrica',
+      message: 'En DBeaver ejecute database/alter_tbl_31_profundidad_presion_optima.sql con Alt+X.',
+    };
+  }
   return null;
 }
 
@@ -126,6 +151,11 @@ export const getAllNeumaticos = async (_req: Request, res: Response): Promise<vo
     );
     res.json({ success: true, data: result.rows, count: result.rowCount });
   } catch (error) {
+    const mapped = mensajePgNeumatico(error);
+    if (mapped) {
+      res.status(mapped.status).json({ success: false, error: mapped.error, message: mapped.message });
+      return;
+    }
     res.status(500).json({
       success: false,
       error: 'Error al obtener los neumáticos',
@@ -163,6 +193,8 @@ export const createNeumatico = async (req: Request, res: Response): Promise<void
       modelo_31,
       medida_31,
       precio_compra_31,
+      profundidad_nueva_31,
+      presion_optima_31,
       sin_numero,
     }: CreateNeumaticoDTO = req.body;
 
@@ -178,6 +210,29 @@ export const createNeumatico = async (req: Request, res: Response): Promise<void
       res.status(400).json({
         success: false,
         error: e instanceof Error ? e.message : 'precio_compra_31 inválido',
+      });
+      return;
+    }
+
+    let profundidadNueva: number;
+    let presionOptima: number;
+    try {
+      profundidadNueva = parseReferenciaFabrica(profundidad_nueva_31, {
+        campo: 'profundidad_nueva_31',
+        fallback: PROFUNDIDAD_NUEVA_DEFAULT,
+        min: 0.1,
+        max: 40,
+      });
+      presionOptima = parseReferenciaFabrica(presion_optima_31, {
+        campo: 'presion_optima_31',
+        fallback: PRESION_OPTIMA_DEFAULT,
+        min: 1,
+        max: 200,
+      });
+    } catch (e) {
+      res.status(400).json({
+        success: false,
+        error: e instanceof Error ? e.message : 'Referencia de fábrica inválida',
       });
       return;
     }
@@ -199,9 +254,9 @@ export const createNeumatico = async (req: Request, res: Response): Promise<void
       `INSERT INTO tbl_31_neumatico (
           id_marca_31, fecha_ingreso_31, observaciones_31,
           cod_neumatico_31, codigo_proveedor_31, modelo_31, medida_31,
-          precio_compra_31, bloquea_ocupacion_31
+          precio_compra_31, profundidad_nueva_31, presion_optima_31, bloquea_ocupacion_31
         )
-        VALUES ($1, COALESCE($2::date, CURRENT_DATE), $3, $4, $5, $6, $7, $8, $9)
+        VALUES ($1, COALESCE($2::date, CURRENT_DATE), $3, $4, $5, $6, $7, $8, $9, $10, $11)
         RETURNING ${RETURNING_NEU}`,
       [
         id_marca_31,
@@ -212,6 +267,8 @@ export const createNeumatico = async (req: Request, res: Response): Promise<void
         textoMayus(modelo_31),
         textoMayus(medida_31),
         precio,
+        profundidadNueva,
+        presionOptima,
         sin_numero ? false : true,
       ]
     );
@@ -294,13 +351,27 @@ export const createNeumaticosLote = async (req: Request, res: Response): Promise
     const creados: Neumatico[] = [];
     for (const row of normalizados) {
       let precioLote: number | null = null;
+      let profundidadLote = PROFUNDIDAD_NUEVA_DEFAULT;
+      let presionLote = PRESION_OPTIMA_DEFAULT;
       try {
         precioLote = parsePrecioCompra(row.precio_compra_31) ?? null;
+        profundidadLote = parseReferenciaFabrica(row.profundidad_nueva_31, {
+          campo: 'profundidad_nueva_31',
+          fallback: PROFUNDIDAD_NUEVA_DEFAULT,
+          min: 0.1,
+          max: 40,
+        });
+        presionLote = parseReferenciaFabrica(row.presion_optima_31, {
+          campo: 'presion_optima_31',
+          fallback: PRESION_OPTIMA_DEFAULT,
+          min: 1,
+          max: 200,
+        });
       } catch (e) {
         await client.query('ROLLBACK');
         res.status(400).json({
           success: false,
-          error: `Fila ${row.fuego}: ${e instanceof Error ? e.message : 'precio inválido'}`,
+          error: `Fila ${row.fuego}: ${e instanceof Error ? e.message : 'dato inválido'}`,
         });
         return;
       }
@@ -309,9 +380,9 @@ export const createNeumaticosLote = async (req: Request, res: Response): Promise
         `INSERT INTO tbl_31_neumatico (
             id_marca_31, fecha_ingreso_31, observaciones_31,
             cod_neumatico_31, codigo_proveedor_31, modelo_31, medida_31,
-            precio_compra_31
+            precio_compra_31, profundidad_nueva_31, presion_optima_31
           )
-          VALUES ($1, COALESCE($2::date, CURRENT_DATE), $3, $4, $5, $6, $7, $8)
+          VALUES ($1, COALESCE($2::date, CURRENT_DATE), $3, $4, $5, $6, $7, $8, $9, $10)
           RETURNING ${RETURNING_NEU}`,
         [
           row.id_marca_31,
@@ -322,6 +393,8 @@ export const createNeumaticosLote = async (req: Request, res: Response): Promise
           textoMayus(row.modelo_31),
           textoMayus(row.medida_31),
           precioLote,
+          profundidadLote,
+          presionLote,
         ]
       );
       creados.push(result.rows[0]);
@@ -374,6 +447,8 @@ export const updateNeumatico = async (req: Request, res: Response): Promise<void
       modelo_31,
       medida_31,
       precio_compra_31,
+      profundidad_nueva_31,
+      presion_optima_31,
       bloquea_ocupacion_31,
     }: UpdateNeumaticoDTO = req.body;
 
@@ -396,6 +471,33 @@ export const updateNeumatico = async (req: Request, res: Response): Promise<void
       return;
     }
 
+    let profundidadNueva: number | undefined;
+    let presionOptima: number | undefined;
+    try {
+      if (profundidad_nueva_31 !== undefined) {
+        profundidadNueva = parseReferenciaFabrica(profundidad_nueva_31, {
+          campo: 'profundidad_nueva_31',
+          fallback: PROFUNDIDAD_NUEVA_DEFAULT,
+          min: 0.1,
+          max: 40,
+        });
+      }
+      if (presion_optima_31 !== undefined) {
+        presionOptima = parseReferenciaFabrica(presion_optima_31, {
+          campo: 'presion_optima_31',
+          fallback: PRESION_OPTIMA_DEFAULT,
+          min: 1,
+          max: 200,
+        });
+      }
+    } catch (e) {
+      res.status(400).json({
+        success: false,
+        error: e instanceof Error ? e.message : 'Referencia de fábrica inválida',
+      });
+      return;
+    }
+
     const obsVal = observaciones_31 !== undefined ? observaciones_31?.trim() || null : undefined;
     const result = await pool.query<Neumatico>(
       `UPDATE tbl_31_neumatico SET
@@ -406,8 +508,10 @@ export const updateNeumatico = async (req: Request, res: Response): Promise<void
         modelo_31 = COALESCE($5, modelo_31),
         medida_31 = COALESCE($6, medida_31),
         precio_compra_31 = CASE WHEN $7::boolean THEN $8 ELSE precio_compra_31 END,
-        bloquea_ocupacion_31 = COALESCE($9, bloquea_ocupacion_31)
-       WHERE id_neumatico_31 = $10
+        profundidad_nueva_31 = COALESCE($9, profundidad_nueva_31),
+        presion_optima_31 = COALESCE($10, presion_optima_31),
+        bloquea_ocupacion_31 = COALESCE($11, bloquea_ocupacion_31)
+       WHERE id_neumatico_31 = $12
        RETURNING ${RETURNING_NEU}`,
       [
         id_marca_31 ?? null,
@@ -418,6 +522,8 @@ export const updateNeumatico = async (req: Request, res: Response): Promise<void
         medida_31 !== undefined ? textoMayus(medida_31) : null,
         precio !== undefined,
         precio ?? null,
+        profundidadNueva ?? null,
+        presionOptima ?? null,
         bloquea_ocupacion_31 === undefined ? null : bloquea_ocupacion_31,
         id,
       ]
@@ -431,6 +537,11 @@ export const updateNeumatico = async (req: Request, res: Response): Promise<void
     const data = await completarMarcaEstado(result.rows[0]);
     res.json({ success: true, data, message: 'Neumático actualizado exitosamente' });
   } catch (error) {
+    const mapped = mensajePgNeumatico(error);
+    if (mapped) {
+      res.status(mapped.status).json({ success: false, error: mapped.error, message: mapped.message });
+      return;
+    }
     res.status(500).json({
       success: false,
       error: 'Error al actualizar el neumático',

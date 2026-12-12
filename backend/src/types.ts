@@ -483,6 +483,10 @@ export interface Neumatico {
   medida_31?: string | null;
   /** Costo de adquisición; base para reporte $/km. */
   precio_compra_31?: number | string | null;
+  /** Profundidad de fábrica (mm). Default flota: 16. Algunos modelos: 18. */
+  profundidad_nueva_31?: number | string | null;
+  /** Presión óptima de trabajo (PSI). Default flota: 120. */
+  presion_optima_31?: number | string | null;
   marca_32?: string;
   diametro_32?: number;
   estado_33?: string;
@@ -499,6 +503,8 @@ export interface CreateNeumaticoDTO {
   modelo_31?: string;
   medida_31?: string;
   precio_compra_31?: number | null;
+  profundidad_nueva_31?: number | null;
+  presion_optima_31?: number | null;
   /** Flota sin N° Fuego: el trigger asigna TSNAU1, TSNGY1, TSNMI1 o TSNJI1. */
   sin_numero?: boolean;
 }
@@ -511,6 +517,8 @@ export interface CreateNeumaticoLoteItemDTO {
   modelo_31?: string;
   medida_31?: string;
   precio_compra_31?: number | null;
+  profundidad_nueva_31?: number | null;
+  presion_optima_31?: number | null;
   fecha_ingreso_31?: string;
   observaciones_31?: string;
 }
@@ -527,6 +535,8 @@ export interface UpdateNeumaticoDTO {
   modelo_31?: string;
   medida_31?: string;
   precio_compra_31?: number | null;
+  profundidad_nueva_31?: number | null;
+  presion_optima_31?: number | null;
   bloquea_ocupacion_31?: boolean;
 }
 
