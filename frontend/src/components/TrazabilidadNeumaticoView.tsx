@@ -340,24 +340,10 @@ const TrazabilidadNeumaticoView: React.FC = () => {
     : neuOptionsEnMaquina.length === 0
       ? 'Esta patente no tiene cubiertas montadas. Si otra unidad prestó un neumático, informe a jefatura'
       : 'Ninguna cubierta de esta patente coincide';
-  const idsPosLlanta = useMemo(() => {
-    const ids = new Set(ocupacion.posiciones);
-    montajes.forEach((m) => ids.add(m.idposicion_77));
-    rotaciones.forEach((r) => {
-      ids.add(r.idposicion_origen_78);
-      ids.add(r.idposicion_destino_78);
-    });
-    detLlantas.forEach((l) => {
-      if (l.idposicion_79) ids.add(l.idposicion_79);
-    });
-    return ids;
-  }, [ocupacion.posiciones, montajes, rotaciones, detLlantas]);
   const posOptionsLlanta = useMemo(() => {
     if (!idMaquina) return [];
-    const libres = posOptions.filter((o) => !detLlantas.some((l) => String(l.idposicion_79) === o.value));
-    if (idsPosLlanta.size === 0) return libres;
-    return libres.filter((o) => idsPosLlanta.has(Number(o.value)));
-  }, [idMaquina, posOptions, idsPosLlanta, detLlantas]);
+    return posOptions.filter((o) => !detLlantas.some((l) => String(l.idposicion_79) === o.value));
+  }, [idMaquina, posOptions, detLlantas]);
   const posOptionsMontaje = useMemo(
     () =>
       posOptions.filter((o) => {
@@ -671,7 +657,7 @@ const TrazabilidadNeumaticoView: React.FC = () => {
       return;
     }
     if (!posOptionsLlanta.some((o) => o.value === selPosL)) {
-      await showError('Llanta', 'Esa posición no corresponde a las cubiertas de esta patente. Vuelva a elegirla.');
+      await showError('Llanta', 'Elija una posición del plano de esta patente.');
       return;
     }
     setDetLlantas((p) => [
@@ -1127,7 +1113,7 @@ const TrazabilidadNeumaticoView: React.FC = () => {
                 <button type="button" className="btn-primary" onClick={addLlanta}>+ Agregar</button>
               </div>
               <p className="tz-detalle-hint">
-                Indique la posición del bus de donde sale la llanta dañada o donde se instala la nueva.
+                Puede elegir cualquier posición del plano, P1 a P9, tenga o no un neumático asignado.
               </p>
               <div className="table-container">
                 <table className="data-table">
