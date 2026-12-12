@@ -95,9 +95,14 @@ const TrazabilidadNeumaticoView: React.FC = () => {
 
   const [selNeuM, setSelNeuM] = useState('');
   const [selPosM, setSelPosM] = useState('');
-  const [ocupacion, setOcupacion] = useState<{ neumaticos: number[]; posiciones: number[] }>({
+  const [ocupacion, setOcupacion] = useState<{
+    neumaticos: number[];
+    posiciones: number[];
+    enMaquina: number[];
+  }>({
     neumaticos: [],
     posiciones: [],
+    enMaquina: [],
   });
   const [selNeuR, setSelNeuR] = useState('');
   const [selOri, setSelOri] = useState('');
@@ -155,26 +160,31 @@ const TrazabilidadNeumaticoView: React.FC = () => {
   useEffect(() => {
     const loadOcupacion = async () => {
       if (!idMaquina) {
-        setOcupacion({ neumaticos: [], posiciones: [] });
+        setOcupacion({ neumaticos: [], posiciones: [], enMaquina: [] });
         return;
       }
       try {
         const qs = new URLSearchParams({ idmaquina: idMaquina });
         if (editingId) qs.set('excluir', String(editingId));
         const res = await apiFetch(apiUrl(`/trazabilidad-neumatico/disponibilidad?${qs.toString()}`));
-        const data: ApiResponse<{ neumaticos: number[]; posiciones: number[] }> = await res.json();
+        const data: ApiResponse<{
+          neumaticos: number[];
+          posiciones: number[];
+          enMaquina?: number[];
+        }> = await res.json();
         if (data.success && data.data) {
           setOcupacion({
             neumaticos: (data.data.neumaticos || []).map(Number),
             posiciones: (data.data.posiciones || []).map(Number),
+            enMaquina: (data.data.enMaquina || []).map(Number),
           });
         } else {
           console.error('Disponibilidad de montaje:', data.error || data.message);
-          setOcupacion({ neumaticos: [], posiciones: [] });
+          setOcupacion({ neumaticos: [], posiciones: [], enMaquina: [] });
         }
       } catch (err) {
         console.error('Disponibilidad de montaje:', err);
-        setOcupacion({ neumaticos: [], posiciones: [] });
+        setOcupacion({ neumaticos: [], posiciones: [], enMaquina: [] });
       }
     };
     void loadOcupacion();
@@ -244,6 +254,11 @@ const TrazabilidadNeumaticoView: React.FC = () => {
   const idsNeuEnCarga = useMemo(() => new Set(montajes.map((m) => m.idneumatico_77)), [montajes]);
   const idsPosEnCarga = useMemo(() => new Set(montajes.map((m) => m.idposicion_77)), [montajes]);
   const idsNeuOcupados = useMemo(() => new Set(ocupacion.neumaticos), [ocupacion.neumaticos]);
+  const idsNeuEnMaquina = useMemo(() => {
+    const ids = new Set(ocupacion.enMaquina);
+    montajes.forEach((m) => ids.add(m.idneumatico_77));
+    return ids;
+  }, [ocupacion.enMaquina, montajes]);
   const idsPosOcupadas = useMemo(() => new Set(ocupacion.posiciones), [ocupacion.posiciones]);
   const idsPosDelanteras = useMemo(
     () =>
@@ -274,6 +289,15 @@ const TrazabilidadNeumaticoView: React.FC = () => {
       }),
     [neuOptions, idsNeuEnCarga, idsNeuOcupados, neumaticos]
   );
+  const neuOptionsEnMaquina = useMemo(
+    () => neuOptions.filter((o) => idsNeuEnMaquina.has(Number(o.value))),
+    [neuOptions, idsNeuEnMaquina]
+  );
+  const mensajeNeuMaquina = !idMaquina
+    ? 'Seleccione la patente en la cabecera'
+    : neuOptionsEnMaquina.length === 0
+      ? 'Esta patente no tiene cubiertas montadas. Si otra unidad prestó un neumático, informe a jefatura'
+      : 'Ninguna cubierta de esta patente coincide';
   const posOptionsMontaje = useMemo(
     () =>
       posOptions.filter((o) => {
@@ -531,8 +555,19 @@ const TrazabilidadNeumaticoView: React.FC = () => {
   };
 
   const addRotacion = async () => {
+    if (!idMaquina) {
+      await showError('Rotación', 'Seleccione la patente en la cabecera');
+      return;
+    }
     if (!selNeuR || !selOri || !selDes) {
       await showError('Detalle rotación', 'Seleccione neumático, origen y destino');
+      return;
+    }
+    if (!idsNeuEnMaquina.has(Number(selNeuR))) {
+      await showError(
+        'Rotación',
+        'Esa cubierta no está montada en esta patente. Si otra unidad la prestó, informe a jefatura.'
+      );
       return;
     }
     if (selOri === selDes) {
@@ -566,8 +601,19 @@ const TrazabilidadNeumaticoView: React.FC = () => {
   };
 
   const addBaja = async () => {
+    if (!idMaquina) {
+      await showError('Baja', 'Seleccione la patente en la cabecera');
+      return;
+    }
     if (!selNeuB || !selDanoN) {
       await showError('Detalle baja', 'Seleccione neumático y tipo de daño');
+      return;
+    }
+    if (!idsNeuEnMaquina.has(Number(selNeuB))) {
+      await showError(
+        'Baja',
+        'Esa cubierta no está montada en esta patente. Si otra unidad la prestó, informe a jefatura.'
+      );
       return;
     }
     setBajas((p) => [
@@ -751,7 +797,19 @@ const TrazabilidadNeumaticoView: React.FC = () => {
           <div className="tz-maestro-row">
             <div className="form-group">
               <label htmlFor="tz-maq">Máquina *</label>
-              <SearchableSelect id="tz-maq" value={idMaquina} onChange={setIdMaquina} options={maquinaOptions} placeholder="Buscar patente o interno..." required emptyMessage="Sin máquinas" />
+              <SearchableSelect
+                id="tz-maq"
+                value={idMaquina}
+                onChange={(v) => {
+                  setIdMaquina(v);
+                  setSelNeuR('');
+                  setSelNeuB('');
+                }}
+                options={maquinaOptions}
+                placeholder="Buscar patente o interno..."
+                required
+                emptyMessage="Sin máquinas"
+              />
             </div>
             <div className="form-group">
               <label htmlFor="tz-cond">Conductor *</label>
@@ -871,6 +929,9 @@ const TrazabilidadNeumaticoView: React.FC = () => {
                 <h4 id="tz-rotacion-title">2. Rotación (usado)</h4>
                 <span className="tz-detalle-count">{rotaciones.length} {rotaciones.length === 1 ? 'línea' : 'líneas'}</span>
               </div>
+              <p className="tz-detalle-hint">
+                Solo cubiertas montadas en la patente de la cabecera. Un préstamo en ruta se informa a jefatura; el administrador regulariza la trazabilidad.
+              </p>
               <div className="tz-detalle-add tz-detalle-add--5">
                 <div className="form-group">
                   <label htmlFor="tz-nr">Neumático</label>
@@ -878,14 +939,11 @@ const TrazabilidadNeumaticoView: React.FC = () => {
                     id="tz-nr"
                     value={selNeuR}
                     onChange={setSelNeuR}
-                    options={neuOptions}
+                    options={neuOptionsEnMaquina}
                     placeholder="T261 o TSNAU1..."
-                    emptyMessage={
-                      neumaticos.length === 0
-                        ? 'No hay N° Fuego. Cárguelos en Gestión de Neumáticos (casilla Sin N° Fuego)'
-                        : 'Ningún código coincide. Pruebe TSNAU, TSNGY, TSNMI, TSNJI o sin número'
-                    }
-                    aria-label="N° Fuego para rotación"
+                    emptyMessage={mensajeNeuMaquina}
+                    aria-label="N° Fuego montado en esta patente para rotación"
+                    disabled={!idMaquina}
                   />
                 </div>
                 <div className="form-group">
@@ -970,6 +1028,9 @@ const TrazabilidadNeumaticoView: React.FC = () => {
                 <h4 id="tz-baja-title">4. Baja</h4>
                 <span className="tz-detalle-count">{bajas.length} {bajas.length === 1 ? 'línea' : 'líneas'}</span>
               </div>
+              <p className="tz-detalle-hint">
+                Solo cubiertas montadas en la patente de la cabecera. Un préstamo en ruta se informa a jefatura; el administrador regulariza la trazabilidad.
+              </p>
               <div className="tz-detalle-add">
                 <div className="form-group">
                   <label htmlFor="tz-nb">Neumático</label>
@@ -977,14 +1038,11 @@ const TrazabilidadNeumaticoView: React.FC = () => {
                     id="tz-nb"
                     value={selNeuB}
                     onChange={setSelNeuB}
-                    options={neuOptions}
+                    options={neuOptionsEnMaquina}
                     placeholder="T261 o TSNAU1..."
-                    emptyMessage={
-                      neumaticos.length === 0
-                        ? 'No hay N° Fuego. Cárguelos en Gestión de Neumáticos (casilla Sin N° Fuego)'
-                        : 'Ningún código coincide. Pruebe TSNAU, TSNGY, TSNMI, TSNJI o sin número'
-                    }
-                    aria-label="N° Fuego para baja"
+                    emptyMessage={mensajeNeuMaquina}
+                    aria-label="N° Fuego montado en esta patente para baja"
+                    disabled={!idMaquina}
                   />
                 </div>
                 <div className="form-group">

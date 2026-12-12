@@ -173,7 +173,7 @@ function validarDetalles(d: DetallesBody): string | null {
   return null;
 }
 
-type Ocupacion = { neumaticos: number[]; posiciones: number[] };
+type Ocupacion = { neumaticos: number[]; posiciones: number[]; enMaquina: number[] };
 
 function bloqueaPorCodigo(codigo: string | null | undefined): boolean {
   return !/^TSN/i.test(String(codigo || '').trim());
@@ -265,7 +265,14 @@ async function ocupacionMaquina(
       .filter((r) => Number(r.idmaq) === Number(idMaquina) && r.idpos != null)
       .map((r) => Number(r.idpos))
   );
-  return { neumaticos: [...neumaticos], posiciones: [...posiciones] };
+  const enMaquina = [
+    ...new Set(
+      ultimo.rows
+        .filter((r) => Number(r.idmaq) === Number(idMaquina))
+        .map((r) => Number(r.idneu))
+    ),
+  ];
+  return { neumaticos: [...neumaticos], posiciones: [...posiciones], enMaquina };
 }
 
 async function idsTrenDelantero(): Promise<Set<number>> {
@@ -308,6 +315,32 @@ async function validarOcupacionMontaje(
   const nuevasDel = (d.montajes || []).filter((x) => idsDel.has(Number(x.idposicion_77))).length;
   if (ocupadasDel + nuevasDel > CAPACIDAD_TREN_DELANTERO) {
     return 'El tren delantero solo admite 2 neumáticos; no se puede cargar un tercero';
+  }
+  return null;
+}
+
+/** Rotación y baja solo de cubiertas cuyo último evento está en esta máquina, o montadas en esta misma acta. */
+async function validarNeumaticosDeLaMaquina(
+  idMaquina: number,
+  d: DetallesBody,
+  excluirActa?: number | null
+): Promise<string | null> {
+  const oc = await ocupacionMaquina(pool, idMaquina, excluirActa);
+  const enMaquina = new Set(oc.enMaquina);
+  for (const x of d.montajes || []) {
+    enMaquina.add(Number(x.idneumatico_77));
+  }
+  for (const r of d.rotaciones || []) {
+    const idNeu = Number(r.idneumatico_78);
+    if (!enMaquina.has(idNeu)) {
+      return 'En rotación solo puede usar neumáticos montados en la patente de la cabecera. Si otra unidad prestó una cubierta, informe a jefatura para que el administrador regularice la trazabilidad.';
+    }
+  }
+  for (const b of d.bajas || []) {
+    const idNeu = Number(b.idneumatico_80);
+    if (!enMaquina.has(idNeu)) {
+      return 'En baja solo puede usar neumáticos montados en la patente de la cabecera. Si otra unidad prestó una cubierta, informe a jefatura para que el administrador regularice la trazabilidad.';
+    }
   }
   return null;
 }
@@ -510,7 +543,7 @@ export const getDisponibilidadMontaje = async (req: Request, res: Response): Pro
   try {
     const idMaquina = Number(req.query.idmaquina);
     if (!idMaquina) {
-      res.json({ success: true, data: { neumaticos: [], posiciones: [] } });
+      res.json({ success: true, data: { neumaticos: [], posiciones: [], enMaquina: [] } });
       return;
     }
     const excluir = req.query.excluir ? Number(req.query.excluir) : null;
@@ -587,6 +620,20 @@ export const createTrazabilidadNeumatico = async (req: Request, res: Response): 
       }
     } catch (ocEx) {
       console.error('Ocupación no consultada (se continúa el grabado):', pgErr(ocEx), ocEx);
+    }
+    try {
+      const maqErr = await validarNeumaticosDeLaMaquina(body.idmaquina_76, body, null);
+      if (maqErr) {
+        res.status(400).json({ success: false, error: maqErr });
+        return;
+      }
+    } catch (maqEx) {
+      console.error('No se pudo validar cubiertas de la máquina:', pgErr(maqEx), maqEx);
+      res.status(500).json({
+        success: false,
+        error: 'No se pudo validar que las cubiertas pertenezcan a esta patente',
+      });
+      return;
     }
 
     await client.query('BEGIN');
@@ -673,6 +720,24 @@ export const updateTrazabilidadNeumatico = async (req: Request, res: Response): 
       }
     } catch (ocEx) {
       console.error('Ocupación no consultada (se continúa la actualización):', pgErr(ocEx), ocEx);
+    }
+    try {
+      const maqErr = await validarNeumaticosDeLaMaquina(
+        body.idmaquina_76,
+        body,
+        Number(req.params.id)
+      );
+      if (maqErr) {
+        res.status(400).json({ success: false, error: maqErr });
+        return;
+      }
+    } catch (maqEx) {
+      console.error('No se pudo validar cubiertas de la máquina:', pgErr(maqEx), maqEx);
+      res.status(500).json({
+        success: false,
+        error: 'No se pudo validar que las cubiertas pertenezcan a esta patente',
+      });
+      return;
     }
 
     await client.query('BEGIN');

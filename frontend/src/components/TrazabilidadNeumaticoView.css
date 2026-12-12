@@ -6,7 +6,7 @@
 
 .tz-maestro-row {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
   margin-bottom: 16px;
   align-items: end;
@@ -14,7 +14,7 @@
 
 .tz-maestro-meta {
   display: grid;
-  grid-template-columns: 1.1fr 1fr 0.8fr 1.4fr auto;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
   margin-bottom: 20px;
   align-items: end;
@@ -44,7 +44,7 @@
 
 .tz-detalles-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
 }
 
@@ -76,16 +76,23 @@
   white-space: nowrap;
 }
 
+.tz-detalle-hint {
+  margin: 0 0 8px;
+  font-size: 0.8rem;
+  line-height: 1.35;
+  color: #495057;
+}
+
 .tz-detalle-add {
   display: grid;
-  grid-template-columns: 1fr 1fr auto;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   align-items: end;
   margin-bottom: 10px;
 }
 
 .tz-detalle-add--5 {
-  grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr) minmax(0, 0.9fr) minmax(0, 0.9fr) auto;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .tz-detalle-add .form-group {
@@ -114,12 +121,38 @@
   padding: 6px 8px;
 }
 
-@media (max-width: 1100px) {
-  .tz-maestro-row,
-  .tz-maestro-meta,
-  .tz-detalles-grid,
-  .tz-detalle-add,
+@media (min-width: 768px) {
+  .tz-maestro-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .tz-maestro-meta {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .tz-detalle-add {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  }
+
   .tz-detalle-add--5 {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1100px) {
+  .tz-maestro-row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .tz-maestro-meta {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 0.8fr) minmax(0, 1.4fr) auto;
+  }
+
+  .tz-detalles-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .tz-detalle-add--5 {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr) minmax(0, 0.9fr) minmax(0, 0.9fr) auto;
   }
 }
