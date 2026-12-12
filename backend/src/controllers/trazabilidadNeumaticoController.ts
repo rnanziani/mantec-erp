@@ -82,6 +82,13 @@ function errorAlGrabarIntervencion(
       message: extra,
     };
   }
+  if (e.code === '42703' && /idposicion_79/i.test(extra)) {
+    return {
+      status: 500,
+      error: 'Falta la posición de la llanta. En DBeaver ejecute database/alter_tbl_79_posicion_llanta.sql con Alt+X.',
+      message: extra,
+    };
+  }
   if (e.code === '42703') {
     return {
       status: 500,
@@ -129,7 +136,12 @@ type DetallesBody = {
     idpatron_78?: number | null;
     observacion_78?: string | null;
   }>;
-  llantas?: Array<{ idllanta_79: number; iddano_llanta_79?: number | null; observacion_79?: string | null }>;
+  llantas?: Array<{
+    idllanta_79: number;
+    idposicion_79?: number | null;
+    iddano_llanta_79?: number | null;
+    observacion_79?: string | null;
+  }>;
   bajas?: Array<{ idneumatico_80: number; iddano_neumatico_80: number; observacion_80?: string | null }>;
 };
 
@@ -169,6 +181,13 @@ function validarDetalles(d: DetallesBody): string | null {
   }
   for (const b of d.bajas || []) {
     if (!b.iddano_neumatico_80) return 'En baja debe indicar el tipo de daño';
+  }
+  const posLlanta = (d.llantas || []).map((x) => Number(x.idposicion_79));
+  if (posLlanta.some((id) => !Number.isFinite(id) || id <= 0)) {
+    return 'En llanta debe indicar la posición del bus de donde sale o donde se instala';
+  }
+  if (new Set(posLlanta).size !== posLlanta.length) {
+    return 'La misma posición no se puede repetir en las líneas de llanta';
   }
   return null;
 }
@@ -382,9 +401,10 @@ async function insertarDetalles(
   }
   for (const x of d.llantas || []) {
     await client.query(
-      `INSERT INTO tbl_79_d_llanta_trazabilidad (idtrazabilidad_79, idllanta_79, iddano_llanta_79, observacion_79)
-       VALUES ($1, $2, $3, $4)`,
-      [idMaestro, x.idllanta_79, x.iddano_llanta_79 || null, x.observacion_79?.trim() || null]
+      `INSERT INTO tbl_79_d_llanta_trazabilidad
+        (idtrazabilidad_79, idllanta_79, idposicion_79, iddano_llanta_79, observacion_79)
+       VALUES ($1, $2, $3, $4, $5)`,
+      [idMaestro, x.idllanta_79, x.idposicion_79, x.iddano_llanta_79 || null, x.observacion_79?.trim() || null]
     );
   }
   for (const x of d.bajas || []) {
@@ -514,9 +534,11 @@ async function cargarDetalles(id: number) {
   );
   const llantas = await pool.query(
     `SELECT d.*, l.descripcion_llanta_36 AS llanta_descripcion, l.codigo_36 AS llanta_codigo,
+            p.codigo_73 AS posicion_codigo, p.descripcion_73 AS posicion_descripcion,
             dn.codigo_75 AS dano_codigo, dn.descripcion_75 AS dano_descripcion
      FROM tbl_79_d_llanta_trazabilidad d
      JOIN tbl_36_llanta l ON l.id_llanta_36 = d.idllanta_79
+     LEFT JOIN tbl_73_posicion_neumatico p ON p.idposicion_73 = d.idposicion_79
      LEFT JOIN tbl_75_tipo_dano_llanta dn ON dn.iddano_llanta_75 = d.iddano_llanta_79
      WHERE d.idtrazabilidad_79 = $1 ORDER BY d.iddetalle_79`,
     [id]
@@ -1004,6 +1026,7 @@ export const generarActaTrazabilidadPDF = async (req: Request, res: Response): P
     ]);
     const llantas = (d.llantas as Array<Record<string, unknown>>).map((x) => [
       txt(x.llanta_codigo || x.llanta_descripcion),
+      txt(x.posicion_codigo),
       txt(x.dano_codigo),
     ]);
     const bajas = (d.bajas as Array<Record<string, unknown>>).map((x) => [
@@ -1051,7 +1074,7 @@ export const generarActaTrazabilidadPDF = async (req: Request, res: Response): P
         ...bloqueDiagrama,
         ...sectionTable('1. Montaje (neumático nuevo)', ['Neumático', 'Marca', 'Posición'], montajes),
         ...sectionTable('2. Rotación (usado)', ['Neumático', 'Marca', 'Origen', 'Destino', 'Patrón'], rotaciones),
-        ...sectionTable('3. Llanta', ['Llanta', 'Daño'], llantas),
+        ...sectionTable('3. Llanta', ['Llanta', 'Posición', 'Daño'], llantas),
         ...sectionTable('4. Baja', ['Neumático', 'Marca', 'Daño'], bajas),
         {
           text: 'El conductor corresponde a quien conducía en esta intervención, no necesariamente al responsable del daño.',

@@ -92,7 +92,9 @@ const TrazabilidadNeumaticoView: React.FC = () => {
   const [balanceo, setBalanceo] = useState(false);
   const [montajes, setMontajes] = useState<Array<{ idneumatico_77: number; idposicion_77: number; observacion_77: string }>>([]);
   const [rotaciones, setRotaciones] = useState<Array<{ idneumatico_78: number; idposicion_origen_78: number; idposicion_destino_78: number; idpatron_78: string; observacion_78: string }>>([]);
-  const [detLlantas, setDetLlantas] = useState<Array<{ idllanta_79: number; iddano_llanta_79: string; observacion_79: string }>>([]);
+  const [detLlantas, setDetLlantas] = useState<
+    Array<{ idllanta_79: number; idposicion_79: number; iddano_llanta_79: string; observacion_79: string }>
+  >([]);
   const [bajas, setBajas] = useState<Array<{ idneumatico_80: number; iddano_neumatico_80: number; observacion_80: string }>>([]);
 
   const [selNeuM, setSelNeuM] = useState('');
@@ -111,6 +113,7 @@ const TrazabilidadNeumaticoView: React.FC = () => {
   const [selDes, setSelDes] = useState('');
   const [selPat, setSelPat] = useState('');
   const [selLla, setSelLla] = useState('');
+  const [selPosL, setSelPosL] = useState('');
   const [selDanoL, setSelDanoL] = useState('');
   const [selNeuB, setSelNeuB] = useState('');
   const [selDanoN, setSelDanoN] = useState('');
@@ -249,6 +252,7 @@ const TrazabilidadNeumaticoView: React.FC = () => {
       setIdMaquina('');
       setSelNeuR('');
       setSelNeuB('');
+      setSelPosL('');
     }
   };
   const tecnicoOptions = useMemo(
@@ -336,6 +340,24 @@ const TrazabilidadNeumaticoView: React.FC = () => {
     : neuOptionsEnMaquina.length === 0
       ? 'Esta patente no tiene cubiertas montadas. Si otra unidad prestó un neumático, informe a jefatura'
       : 'Ninguna cubierta de esta patente coincide';
+  const idsPosLlanta = useMemo(() => {
+    const ids = new Set(ocupacion.posiciones);
+    montajes.forEach((m) => ids.add(m.idposicion_77));
+    rotaciones.forEach((r) => {
+      ids.add(r.idposicion_origen_78);
+      ids.add(r.idposicion_destino_78);
+    });
+    detLlantas.forEach((l) => {
+      if (l.idposicion_79) ids.add(l.idposicion_79);
+    });
+    return ids;
+  }, [ocupacion.posiciones, montajes, rotaciones, detLlantas]);
+  const posOptionsLlanta = useMemo(() => {
+    if (!idMaquina) return [];
+    const libres = posOptions.filter((o) => !detLlantas.some((l) => String(l.idposicion_79) === o.value));
+    if (idsPosLlanta.size === 0) return libres;
+    return libres.filter((o) => idsPosLlanta.has(Number(o.value)));
+  }, [idMaquina, posOptions, idsPosLlanta, detLlantas]);
   const posOptionsMontaje = useMemo(
     () =>
       posOptions.filter((o) => {
@@ -389,6 +411,7 @@ const TrazabilidadNeumaticoView: React.FC = () => {
     setSelDes('');
     setSelPat('');
     setSelLla('');
+    setSelPosL('');
     setSelDanoL('');
     setSelNeuB('');
     setSelDanoN('');
@@ -438,6 +461,7 @@ const TrazabilidadNeumaticoView: React.FC = () => {
     setDetLlantas(
       (data.data.llantas || []).map((x) => ({
         idllanta_79: x.idllanta_79,
+        idposicion_79: Number(x.idposicion_79) || 0,
         iddano_llanta_79: x.iddano_llanta_79 ? String(x.iddano_llanta_79) : '',
         observacion_79: x.observacion_79 || '',
       }))
@@ -489,6 +513,10 @@ const TrazabilidadNeumaticoView: React.FC = () => {
     }
     if (montajes.some((m) => !m.idneumatico_77 || !m.idposicion_77)) {
       await showError('Montaje', 'Cada línea debe tener N° Fuego y posición (ej. T2612 en L1 IZQ y T260 en el otro lado)');
+      return;
+    }
+    if (detLlantas.some((l) => !l.idposicion_79)) {
+      await showError('Llanta', 'Cada línea de llanta debe indicar la posición del bus. Quite la línea antigua y vuelva a agregarla con posición.');
       return;
     }
     const montajesDel = montajes.filter((m) => idsPosDelanteras.has(m.idposicion_77)).length;
@@ -630,12 +658,33 @@ const TrazabilidadNeumaticoView: React.FC = () => {
   };
 
   const addLlanta = async () => {
-    if (!selLla) {
-      await showError('Detalle llanta', 'Seleccione la llanta');
+    if (!idMaquina) {
+      await showError('Llanta', 'Seleccione la patente en la cabecera');
       return;
     }
-    setDetLlantas((p) => [...p, { idllanta_79: Number(selLla), iddano_llanta_79: selDanoL, observacion_79: '' }]);
+    if (!selLla || !selPosL) {
+      await showError('Detalle llanta', 'Seleccione la llanta y la posición del bus');
+      return;
+    }
+    if (detLlantas.some((l) => l.idposicion_79 === Number(selPosL))) {
+      await showError('Llanta', `${posLabel(Number(selPosL))} ya tiene una línea de llanta en esta acta.`);
+      return;
+    }
+    if (!posOptionsLlanta.some((o) => o.value === selPosL)) {
+      await showError('Llanta', 'Esa posición no corresponde a las cubiertas de esta patente. Vuelva a elegirla.');
+      return;
+    }
+    setDetLlantas((p) => [
+      ...p,
+      {
+        idllanta_79: Number(selLla),
+        idposicion_79: Number(selPosL),
+        iddano_llanta_79: selDanoL,
+        observacion_79: '',
+      },
+    ]);
     setSelLla('');
+    setSelPosL('');
     setSelDanoL('');
   };
 
@@ -684,7 +733,12 @@ const TrazabilidadNeumaticoView: React.FC = () => {
           posicion_destino_codigo?: string;
           patron_codigo?: string;
         }>;
-        llantas: Array<{ llanta_codigo?: string; llanta_descripcion?: string; dano_codigo?: string }>;
+        llantas: Array<{
+          llanta_codigo?: string;
+          llanta_descripcion?: string;
+          posicion_codigo?: string;
+          dano_codigo?: string;
+        }>;
         bajas: Array<{ neumatico_codigo?: string; neumatico_marca?: string; dano_codigo?: string }>;
       }> = await res.json();
       if (!data.success || !data.data) {
@@ -744,6 +798,7 @@ const TrazabilidadNeumaticoView: React.FC = () => {
           llantas.length
             ? llantas.map((x) => ({
                 Llanta: x.llanta_codigo || x.llanta_descripcion,
+                Posición: x.posicion_codigo || '',
                 Daño: x.dano_codigo || '',
               }))
             : [{ Llanta: 'Sin líneas' }]
@@ -857,6 +912,7 @@ const TrazabilidadNeumaticoView: React.FC = () => {
                   setIdMaquina(v);
                   setSelNeuR('');
                   setSelNeuB('');
+                  setSelPosL('');
                 }}
                 options={maquinaOptions}
                 placeholder="Buscar patente o interno..."
@@ -1046,10 +1102,23 @@ const TrazabilidadNeumaticoView: React.FC = () => {
                 <h4 id="tz-llanta-title">3. Llanta</h4>
                 <span className="tz-detalle-count">{detLlantas.length} {detLlantas.length === 1 ? 'línea' : 'líneas'}</span>
               </div>
-              <div className="tz-detalle-add">
+              <div className="tz-detalle-add tz-detalle-add--llanta">
                 <div className="form-group">
                   <label htmlFor="tz-lla">Llanta</label>
                   <SearchableSelect id="tz-lla" value={selLla} onChange={setSelLla} options={llantaOptions} placeholder="Tipo llanta..." emptyMessage="Sin llantas" />
+                </div>
+                <div className="form-group">
+                  <label htmlFor="tz-pos-l">Posición *</label>
+                  <SearchableSelect
+                    id="tz-pos-l"
+                    value={selPosL}
+                    onChange={setSelPosL}
+                    options={posOptionsLlanta}
+                    placeholder="P1, P4, P9..."
+                    emptyMessage={!idMaquina ? 'Seleccione la patente en la cabecera' : 'No hay posiciones disponibles'}
+                    disabled={!idMaquina}
+                    aria-label="Posición de la llanta en esta patente"
+                  />
                 </div>
                 <div className="form-group">
                   <label htmlFor="tz-dano-l">Daño (vacío = nueva)</label>
@@ -1057,17 +1126,21 @@ const TrazabilidadNeumaticoView: React.FC = () => {
                 </div>
                 <button type="button" className="btn-primary" onClick={addLlanta}>+ Agregar</button>
               </div>
+              <p className="tz-detalle-hint">
+                Indique la posición del bus de donde sale la llanta dañada o donde se instala la nueva.
+              </p>
               <div className="table-container">
                 <table className="data-table">
                   <thead>
-                    <tr><th>Llanta</th><th>Daño</th><th>Acciones</th></tr>
+                    <tr><th>Llanta</th><th>Posición</th><th>Daño</th><th>Acciones</th></tr>
                   </thead>
                   <tbody>
                     {detLlantas.length === 0 ? (
-                      <tr><td colSpan={3} className="no-data">Sin líneas de llanta</td></tr>
+                      <tr><td colSpan={4} className="no-data">Sin líneas de llanta</td></tr>
                     ) : detLlantas.map((x, i) => (
                       <tr key={`l-${i}`}>
                         <td>{llantaLabel(x.idllanta_79)}</td>
+                        <td>{x.idposicion_79 ? posLabel(x.idposicion_79) : 'Sin posición'}</td>
                         <td>{danoLlaLabel(x.iddano_llanta_79)}</td>
                         <td className="actions">
                           <button type="button" className="btn-delete" onClick={() => setDetLlantas((p) => p.filter((_, j) => j !== i))} aria-label={`Quitar llanta ${llantaLabel(x.idllanta_79)}`}>🚫</button>

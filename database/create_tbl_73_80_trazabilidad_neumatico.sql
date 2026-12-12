@@ -122,6 +122,7 @@ CREATE TABLE IF NOT EXISTS public.tbl_79_d_llanta_trazabilidad (
   iddetalle_79 serial4 NOT NULL,
   idtrazabilidad_79 int4 NOT NULL,
   idllanta_79 int4 NOT NULL,
+  idposicion_79 int4 NULL,
   iddano_llanta_79 int4 NULL,
   observacion_79 text NULL,
   creado_en timestamptz DEFAULT CURRENT_TIMESTAMP NOT NULL,
@@ -129,8 +130,12 @@ CREATE TABLE IF NOT EXISTS public.tbl_79_d_llanta_trazabilidad (
   CONSTRAINT pk_tbl_79_llanta PRIMARY KEY (iddetalle_79)
 );
 
+ALTER TABLE public.tbl_79_d_llanta_trazabilidad
+  ADD COLUMN IF NOT EXISTS idposicion_79 int4 NULL;
+
 CREATE INDEX IF NOT EXISTS idx_tbl_79_maestro ON public.tbl_79_d_llanta_trazabilidad (idtrazabilidad_79);
 CREATE INDEX IF NOT EXISTS idx_tbl_79_llanta ON public.tbl_79_d_llanta_trazabilidad (idllanta_79);
+CREATE INDEX IF NOT EXISTS idx_tbl_79_posicion ON public.tbl_79_d_llanta_trazabilidad (idposicion_79);
 
 CREATE TABLE IF NOT EXISTS public.tbl_80_d_baja_neumatico (
   iddetalle_80 serial4 NOT NULL,
@@ -234,6 +239,12 @@ BEGIN
     ALTER TABLE public.tbl_79_d_llanta_trazabilidad
       ADD CONSTRAINT fk_tbl_79_dano
       FOREIGN KEY (iddano_llanta_79) REFERENCES public.tbl_75_tipo_dano_llanta(iddano_llanta_75)
+      ON DELETE RESTRICT ON UPDATE CASCADE;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_tbl_79_posicion') THEN
+    ALTER TABLE public.tbl_79_d_llanta_trazabilidad
+      ADD CONSTRAINT fk_tbl_79_posicion
+      FOREIGN KEY (idposicion_79) REFERENCES public.tbl_73_posicion_neumatico(idposicion_73)
       ON DELETE RESTRICT ON UPDATE CASCADE;
   END IF;
 

@@ -92,7 +92,7 @@
 }
 
 .tz-detalle-hint {
-  margin: 0 0 8px;
+  margin: 8px 0 10px;
   font-size: 0.8rem;
   line-height: 1.35;
   color: #495057;
@@ -106,7 +106,8 @@
   margin-bottom: 10px;
 }
 
-.tz-detalle-add--5 {
+.tz-detalle-add--5,
+.tz-detalle-add--llanta {
   grid-template-columns: minmax(0, 1fr);
 }
 
@@ -149,7 +150,8 @@
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
   }
 
-  .tz-detalle-add--5 {
+  .tz-detalle-add--5,
+  .tz-detalle-add--llanta {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
@@ -169,5 +171,9 @@
 
   .tz-detalle-add--5 {
     grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr) minmax(0, 0.9fr) minmax(0, 0.9fr) auto;
+  }
+
+  .tz-detalle-add--llanta {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr) auto;
   }
 }
