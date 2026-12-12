@@ -6,7 +6,7 @@ import SearchableSelect from './shared/SearchableSelect';
 import * as XLSX from 'xlsx';
 import { exportToExcel } from '../utils/exportUtils';
 import { formatEnteroKm, parseEnteroKm } from '../utils/formatKm';
-import { showDeleteConfirm, showError, showSuccess } from '../utils/swal';
+import { showConfirm, showDeleteConfirm, showError, showSuccess } from '../utils/swal';
 import { apiFetch, apiUrl, openAuthenticatedBlob } from '../lib/apiClient';
 import { reducirFotoLlanta } from '../lib/fotoLlanta';
 import { etiquetaNeumatico } from '../utils/neumaticoEtiqueta';
@@ -49,6 +49,15 @@ const formatApiError = (data: ApiResponse, fallback: string): string => {
   return uniq.length ? uniq.join('\n\n') : fallback;
 };
 
+type PasoMovil = 'montaje' | 'rotacion' | 'llanta' | 'baja';
+
+const PASOS_MOVIL: Array<{ id: PasoMovil; label: string }> = [
+  { id: 'montaje', label: '1. Montaje' },
+  { id: 'rotacion', label: '2. Rotación' },
+  { id: 'llanta', label: '3. Llanta' },
+  { id: 'baja', label: '4. Baja' },
+];
+
 const TrazabilidadNeumaticoView: React.FC = () => {
   const formRef = React.useRef<HTMLFormElement>(null);
   const [registros, setRegistros] = useState<Maestro[]>([]);
@@ -75,6 +84,8 @@ const TrazabilidadNeumaticoView: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [showForm, setShowForm] = useState(false);
+  const [pasoMovil, setPasoMovil] = useState<PasoMovil>('montaje');
+  const [cabeceraAbierta, setCabeceraAbierta] = useState(true);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
@@ -235,6 +246,48 @@ const TrazabilidadNeumaticoView: React.FC = () => {
     };
     void loadOcupacion();
   }, [idMaquina, editingId]);
+
+  const pasoMovilRef = React.useRef(pasoMovil);
+  const showFormRef = React.useRef(showForm);
+  const cabeceraRef = React.useRef(cabeceraAbierta);
+  const resetFormRef = React.useRef<() => void>(() => undefined);
+  pasoMovilRef.current = pasoMovil;
+  showFormRef.current = showForm;
+  cabeceraRef.current = cabeceraAbierta;
+
+  useEffect(() => {
+    if (!showForm || !window.matchMedia('(max-width: 767px)').matches) return;
+    window.history.pushState({ tzIntervencion: true }, '');
+    const alVolver = () => {
+      if (!showFormRef.current || !window.matchMedia('(max-width: 767px)').matches) return;
+      if (cabeceraRef.current) {
+        setCabeceraAbierta(false);
+        window.history.pushState({ tzIntervencion: true }, '');
+        return;
+      }
+      const orden: PasoMovil[] = ['montaje', 'rotacion', 'llanta', 'baja'];
+      const indice = orden.indexOf(pasoMovilRef.current);
+      if (indice > 0) {
+        setPasoMovil(orden[indice - 1]);
+        window.history.pushState({ tzIntervencion: true }, '');
+        return;
+      }
+      void showConfirm(
+        'Salir de la intervención',
+        'La carga todavía no está guardada. Si sale, se pierde.',
+        'Salir',
+        'Seguir aquí'
+      ).then((salir) => {
+        if (salir) resetFormRef.current();
+        else window.history.pushState({ tzIntervencion: true }, '');
+      });
+    };
+    window.addEventListener('popstate', alVolver);
+    return () => {
+      window.removeEventListener('popstate', alVolver);
+      if (window.history.state?.tzIntervencion) window.history.replaceState({}, '');
+    };
+  }, [showForm]);
 
   const filtered = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
@@ -474,6 +527,8 @@ const TrazabilidadNeumaticoView: React.FC = () => {
   const resetForm = () => {
     setEditingId(null);
     setShowForm(false);
+    setPasoMovil('montaje');
+    setCabeceraAbierta(true);
     setIdMaquina('');
     setIdConductor('');
     setIdTecnico('');
@@ -513,6 +568,7 @@ const TrazabilidadNeumaticoView: React.FC = () => {
     });
     setError('');
   };
+  resetFormRef.current = resetForm;
 
   const startEdit = async (id: number) => {
     const res = await apiFetch(`${API}/${id}`);
@@ -529,6 +585,8 @@ const TrazabilidadNeumaticoView: React.FC = () => {
     }
     const { maestro } = data.data;
     setEditingId(id);
+    setPasoMovil('montaje');
+    setCabeceraAbierta(true);
     setFiltroMaquina('todas');
     setIdMaquina(String(maestro.idmaquina_76));
     setIdConductor(String(maestro.idconductor_76));
@@ -744,30 +802,37 @@ const TrazabilidadNeumaticoView: React.FC = () => {
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!idMaquina || !idConductor || !idTecnico) {
+      setCabeceraAbierta(true);
       await showError('Validación', 'Máquina, conductor y técnico son requeridos');
       return;
     }
     if (parseEnteroKm(km) == null) {
+      setCabeceraAbierta(true);
       await showError('Validación', 'El odómetro es requerido');
       return;
     }
     if (montajes.length + rotaciones.length + detLlantas.length + bajas.length < 1) {
+      setPasoMovil('montaje');
       await showError('Validación', 'Cargue al menos una línea en algún detalle');
       return;
     }
     if (montajes.some((m) => !m.idneumatico_77 || !m.idposicion_77)) {
+      setPasoMovil('montaje');
       await showError('Montaje', 'Cada línea debe tener N° Fuego y posición (ej. T2612 en L1 IZQ y T260 en el otro lado)');
       return;
     }
     if (detLlantas.some((l) => !l.idposicion_79)) {
+      setPasoMovil('llanta');
       await showError('Llanta', 'Cada línea de llanta debe indicar la posición del bus. Quite la línea antigua y vuelva a agregarla con posición.');
       return;
     }
     if (detLlantas.some((l) => l.iddano_llanta_79 && !l.fotoGuardada && !l.fotoBlob)) {
+      setPasoMovil('llanta');
       await showError('Llanta', 'Cada llanta con daño necesita la foto. Tómela, revise la vista previa y vuelva a guardar.');
       return;
     }
     if (bajas.some((b) => !b.idposicion_80)) {
+      setPasoMovil('baja');
       await showError('Baja', 'Cada baja debe indicar la posición. Quite la línea antigua y vuelva a agregarla con posición.');
       return;
     }
@@ -776,6 +841,7 @@ const TrazabilidadNeumaticoView: React.FC = () => {
       return !foto?.fotoGuardada && !foto?.fotoBlob;
     });
     if (fotoPendiente) {
+      setPasoMovil('baja');
       await showError('Baja', `El daño ${fotoPendiente.codigo_74} necesita una foto. Dos cubiertas con el mismo daño comparten esa foto.`);
       return;
     }
@@ -784,12 +850,14 @@ const TrazabilidadNeumaticoView: React.FC = () => {
       return Boolean(foto?.fotoBlob) && !foto?.confirmada;
     });
     if (fotoSinConfirmar) {
+      setPasoMovil('baja');
       await showError('Baja', `Confirme que el daño ${fotoSinConfirmar.codigo_74} se ve en la foto.`);
       return;
     }
     const montajesDel = montajes.filter((m) => idsPosDelanteras.has(m.idposicion_77)).length;
     const ocupadasDel = [...idsPosOcupadas].filter((id) => idsPosDelanteras.has(id)).length;
     if (ocupadasDel + montajesDel > CAPACIDAD_TREN_DELANTERO) {
+      setPasoMovil('montaje');
       await showError(
         'Tren delantero',
         'El tren delantero solo admite 2 neumáticos; no se puede cargar un tercero'
@@ -1180,6 +1248,8 @@ const TrazabilidadNeumaticoView: React.FC = () => {
             onClick={() => {
               resetForm();
               setShowForm(true);
+              setPasoMovil('montaje');
+              setCabeceraAbierta(true);
               void (async () => {
                 try {
                   const res = await apiFetch(apiUrl('/neumaticos'));
@@ -1232,6 +1302,28 @@ const TrazabilidadNeumaticoView: React.FC = () => {
             Complete la cabecera y agregue al menos una línea en alguna de las 4 grillas de detalle.
           </p>
 
+          <div className="tz-movil-barra">
+            <p className="tz-movil-resumen">
+              <strong>
+                {(() => {
+                  const maq = maquinas.find((m) => String(m.idmaquina_11) === idMaquina);
+                  return maq ? `${maq.numinterno_11 || ''} ${maq.ppu_11 || ''}`.trim() : 'Sin patente';
+                })()}
+              </strong>
+              <span>{km || '0'} km</span>
+              <span>{fecha}</span>
+            </p>
+            <button
+              type="button"
+              className="btn-secondary"
+              aria-expanded={cabeceraAbierta}
+              onClick={() => setCabeceraAbierta((abierta) => !abierta)}
+            >
+              {cabeceraAbierta ? 'Ocultar cabecera' : 'Editar cabecera'}
+            </button>
+          </div>
+
+          <div className={`tz-cabecera-campos${cabeceraAbierta ? ' is-open' : ''}`}>
           <div className="tz-maestro-row">
             <div className="form-group">
               <label htmlFor="tz-filtro-maq">Cubiertas asignadas</label>
@@ -1315,9 +1407,41 @@ const TrazabilidadNeumaticoView: React.FC = () => {
               Balanceo
             </label>
           </div>
+          </div>
+
+          <div className="tz-paso-menu" role="tablist" aria-label="Secciones de la intervención">
+            {PASOS_MOVIL.map((paso) => {
+              const cantidad =
+                paso.id === 'montaje'
+                  ? montajes.length
+                  : paso.id === 'rotacion'
+                    ? rotaciones.length
+                    : paso.id === 'llanta'
+                      ? detLlantas.length
+                      : bajas.length;
+              return (
+                <button
+                  key={paso.id}
+                  type="button"
+                  role="tab"
+                  id={`tz-tab-${paso.id}`}
+                  aria-selected={pasoMovil === paso.id}
+                  aria-controls={`tz-panel-${paso.id}`}
+                  className={pasoMovil === paso.id ? 'is-activa' : ''}
+                  onClick={() => {
+                    setPasoMovil(paso.id);
+                    setCabeceraAbierta(false);
+                  }}
+                >
+                  <span>{paso.label}</span>
+                  <span>{cantidad}</span>
+                </button>
+              );
+            })}
+          </div>
 
           <div className="tz-detalles-grid">
-            <section className="tz-detalle" aria-labelledby="tz-montaje-title">
+            <section className={`tz-detalle${pasoMovil === 'montaje' ? ' is-activa' : ''}`} id="tz-panel-montaje" role="tabpanel" aria-labelledby="tz-montaje-title">
               <div className="tz-detalle-head">
                 <h4 id="tz-montaje-title">1. Montaje (neumático nuevo)</h4>
                 <span className="tz-detalle-count">{montajes.length} {montajes.length === 1 ? 'línea' : 'líneas'}</span>
@@ -1380,7 +1504,7 @@ const TrazabilidadNeumaticoView: React.FC = () => {
               </div>
             </section>
 
-            <section className="tz-detalle" aria-labelledby="tz-rotacion-title">
+            <section className={`tz-detalle${pasoMovil === 'rotacion' ? ' is-activa' : ''}`} id="tz-panel-rotacion" role="tabpanel" aria-labelledby="tz-rotacion-title">
               <div className="tz-detalle-head">
                 <h4 id="tz-rotacion-title">2. Rotación (usado)</h4>
                 <span className="tz-detalle-count">{rotaciones.length} {rotaciones.length === 1 ? 'línea' : 'líneas'}</span>
@@ -1441,7 +1565,7 @@ const TrazabilidadNeumaticoView: React.FC = () => {
               </div>
             </section>
 
-            <section className="tz-detalle" aria-labelledby="tz-llanta-title">
+            <section className={`tz-detalle${pasoMovil === 'llanta' ? ' is-activa' : ''}`} id="tz-panel-llanta" role="tabpanel" aria-labelledby="tz-llanta-title">
               <div className="tz-detalle-head">
                 <h4 id="tz-llanta-title">3. Llanta</h4>
                 <span className="tz-detalle-count">{detLlantas.length} {detLlantas.length === 1 ? 'línea' : 'líneas'}</span>
@@ -1572,7 +1696,7 @@ const TrazabilidadNeumaticoView: React.FC = () => {
               ) : null}
             </section>
 
-            <section className="tz-detalle" aria-labelledby="tz-baja-title">
+            <section className={`tz-detalle${pasoMovil === 'baja' ? ' is-activa' : ''}`} id="tz-panel-baja" role="tabpanel" aria-labelledby="tz-baja-title">
               <div className="tz-detalle-head">
                 <h4 id="tz-baja-title">4. Baja</h4>
                 <span className="tz-detalle-count">{bajas.length} {bajas.length === 1 ? 'línea' : 'líneas'}</span>

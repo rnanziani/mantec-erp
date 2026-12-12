@@ -63,6 +63,81 @@
   gap: 16px;
 }
 
+.tz-movil-barra,
+.tz-paso-menu {
+  display: none;
+}
+
+.tz-movil-resumen {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin: 0;
+  min-width: 0;
+  align-items: center;
+}
+
+.tz-paso-menu button {
+  min-height: 44px;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid #c5d0dc;
+  border-radius: 8px;
+  background: #fff;
+  color: #1e3a5f;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tz-paso-menu button.is-activa {
+  background: #1e3a5f;
+  border-color: #1e3a5f;
+  color: #fff;
+}
+
+@media (max-width: 767px) {
+  .tz-movil-barra {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    margin: 0 0 10px;
+    padding: 8px 0;
+    background: #f8f9fa;
+  }
+
+  .tz-cabecera-campos {
+    display: none;
+  }
+
+  .tz-cabecera-campos.is-open {
+    display: block;
+  }
+
+  .tz-paso-menu {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+
+  .tz-detalles-grid .tz-detalle {
+    display: none;
+  }
+
+  .tz-detalles-grid .tz-detalle.is-activa {
+    display: block;
+  }
+}
+
 .tz-detalle {
   border: 1px solid #dee2e6;
   border-radius: 8px;
