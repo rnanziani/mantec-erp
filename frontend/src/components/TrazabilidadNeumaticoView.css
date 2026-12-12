@@ -177,3 +177,39 @@
     grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr) auto;
   }
 }
+
+.tz-foto-box {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  margin: 0 0 8px;
+}
+
+.tz-foto-preview {
+  width: 100%;
+  max-width: 280px;
+  height: auto;
+  border-radius: 6px;
+}
+
+.tz-foto-confirm {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.85rem;
+}
+
+.tz-foto-mini-btn {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.tz-foto-mini {
+  width: 40px;
+  height: 40px;
+  object-fit: cover;
+  border-radius: 4px;
+  display: block;
+}

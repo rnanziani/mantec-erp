@@ -125,6 +125,11 @@ CREATE TABLE IF NOT EXISTS public.tbl_79_d_llanta_trazabilidad (
   idposicion_79 int4 NULL,
   iddano_llanta_79 int4 NULL,
   observacion_79 text NULL,
+  foto_archivo_79 varchar(180) NULL,
+  foto_mini_79 varchar(180) NULL,
+  foto_bytes_79 int4 NULL,
+  foto_tipo_79 varchar(40) NULL,
+  foto_en_79 timestamptz NULL,
   creado_en timestamptz DEFAULT CURRENT_TIMESTAMP NOT NULL,
   actualizado_en timestamptz DEFAULT CURRENT_TIMESTAMP NOT NULL,
   CONSTRAINT pk_tbl_79_llanta PRIMARY KEY (iddetalle_79)
@@ -132,6 +137,16 @@ CREATE TABLE IF NOT EXISTS public.tbl_79_d_llanta_trazabilidad (
 
 ALTER TABLE public.tbl_79_d_llanta_trazabilidad
   ADD COLUMN IF NOT EXISTS idposicion_79 int4 NULL;
+ALTER TABLE public.tbl_79_d_llanta_trazabilidad
+  ADD COLUMN IF NOT EXISTS foto_archivo_79 varchar(180) NULL;
+ALTER TABLE public.tbl_79_d_llanta_trazabilidad
+  ADD COLUMN IF NOT EXISTS foto_mini_79 varchar(180) NULL;
+ALTER TABLE public.tbl_79_d_llanta_trazabilidad
+  ADD COLUMN IF NOT EXISTS foto_bytes_79 int4 NULL;
+ALTER TABLE public.tbl_79_d_llanta_trazabilidad
+  ADD COLUMN IF NOT EXISTS foto_tipo_79 varchar(40) NULL;
+ALTER TABLE public.tbl_79_d_llanta_trazabilidad
+  ADD COLUMN IF NOT EXISTS foto_en_79 timestamptz NULL;
 
 CREATE INDEX IF NOT EXISTS idx_tbl_79_maestro ON public.tbl_79_d_llanta_trazabilidad (idtrazabilidad_79);
 CREATE INDEX IF NOT EXISTS idx_tbl_79_llanta ON public.tbl_79_d_llanta_trazabilidad (idllanta_79);

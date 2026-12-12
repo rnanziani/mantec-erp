@@ -21,6 +21,9 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
+# Fotos de llanta en desarrollo. En Render viven en el disco /var/data.
+backend/uploads/
+
 # Environment variables
 .env
 .env.local

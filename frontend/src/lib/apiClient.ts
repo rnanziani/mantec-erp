@@ -69,7 +69,8 @@ export function getAuthHeaders(extra?: HeadersInit): HeadersInit {
 
 export function apiFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
   const url = typeof input === 'string' ? apiUrl(input) : input;
-  const headers = getAuthHeaders(init.headers as HeadersInit | undefined);
+  const headers = new Headers(getAuthHeaders(init.headers as HeadersInit | undefined));
+  if (init.body instanceof FormData) headers.delete('Content-Type');
   return fetch(url, { ...init, headers });
 }
 

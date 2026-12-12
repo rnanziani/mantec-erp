@@ -8,6 +8,7 @@ import { exportToExcel } from '../utils/exportUtils';
 import { formatEnteroKm, parseEnteroKm } from '../utils/formatKm';
 import { showDeleteConfirm, showError, showSuccess } from '../utils/swal';
 import { apiFetch, apiUrl, openAuthenticatedBlob } from '../lib/apiClient';
+import { reducirFotoLlanta } from '../lib/fotoLlanta';
 import { etiquetaNeumatico } from '../utils/neumaticoEtiqueta';
 import { CAPACIDAD_TREN_DELANTERO, esTrenDelantero } from '../utils/trenNeumatico';
 import {
@@ -93,7 +94,15 @@ const TrazabilidadNeumaticoView: React.FC = () => {
   const [montajes, setMontajes] = useState<Array<{ idneumatico_77: number; idposicion_77: number; observacion_77: string }>>([]);
   const [rotaciones, setRotaciones] = useState<Array<{ idneumatico_78: number; idposicion_origen_78: number; idposicion_destino_78: number; idpatron_78: string; observacion_78: string }>>([]);
   const [detLlantas, setDetLlantas] = useState<
-    Array<{ idllanta_79: number; idposicion_79: number; iddano_llanta_79: string; observacion_79: string }>
+    Array<{
+      idllanta_79: number;
+      idposicion_79: number;
+      iddano_llanta_79: string;
+      observacion_79: string;
+      fotoGuardada?: boolean;
+      fotoBlob?: Blob;
+      previewUrl?: string;
+    }>
   >([]);
   const [bajas, setBajas] = useState<Array<{ idneumatico_80: number; iddano_neumatico_80: number; observacion_80: string }>>([]);
 
@@ -115,6 +124,10 @@ const TrazabilidadNeumaticoView: React.FC = () => {
   const [selLla, setSelLla] = useState('');
   const [selPosL, setSelPosL] = useState('');
   const [selDanoL, setSelDanoL] = useState('');
+  const [fotoBorrador, setFotoBorrador] = useState<Blob | null>(null);
+  const [previewBorrador, setPreviewBorrador] = useState('');
+  const [fotoConfirmada, setFotoConfirmada] = useState(false);
+  const [cambioFotoPos, setCambioFotoPos] = useState<number | null>(null);
   const [selNeuB, setSelNeuB] = useState('');
   const [selDanoN, setSelDanoN] = useState('');
 
@@ -399,6 +412,13 @@ const TrazabilidadNeumaticoView: React.FC = () => {
     setSelLla('');
     setSelPosL('');
     setSelDanoL('');
+    setFotoBorrador(null);
+    setPreviewBorrador((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return '';
+    });
+    setFotoConfirmada(false);
+    setCambioFotoPos(null);
     setSelNeuB('');
     setSelDanoN('');
     setError('');
@@ -410,7 +430,7 @@ const TrazabilidadNeumaticoView: React.FC = () => {
       maestro: Maestro;
       montajes: typeof montajes;
       rotaciones: Array<typeof rotaciones[number] & { idpatron_78?: number | null }>;
-      llantas: Array<typeof detLlantas[number] & { iddano_llanta_79?: number | null }>;
+      llantas: Array<typeof detLlantas[number] & { iddano_llanta_79?: number | null; foto_archivo_79?: string | null }>;
       bajas: typeof bajas;
     }> = await res.json();
     if (!data.success || !data.data) {
@@ -450,6 +470,7 @@ const TrazabilidadNeumaticoView: React.FC = () => {
         idposicion_79: Number(x.idposicion_79) || 0,
         iddano_llanta_79: x.iddano_llanta_79 ? String(x.iddano_llanta_79) : '',
         observacion_79: x.observacion_79 || '',
+        fotoGuardada: Boolean(x.foto_archivo_79),
       }))
     );
     setBajas(
@@ -460,6 +481,80 @@ const TrazabilidadNeumaticoView: React.FC = () => {
       }))
     );
     setShowForm(true);
+    const conFoto = (data.data.llantas || []).filter((x) => x.foto_archivo_79 && x.idposicion_79);
+    for (const linea of conFoto) {
+      const resFoto = await apiFetch(`${API}/${id}/llantas/${linea.idposicion_79}/foto-mini`);
+      if (!resFoto.ok) continue;
+      const blob = await resFoto.blob();
+      const url = URL.createObjectURL(blob);
+      setDetLlantas((prev) =>
+        prev.map((l) => (l.idposicion_79 === Number(linea.idposicion_79) ? { ...l, previewUrl: url, fotoGuardada: true } : l))
+      );
+    }
+  };
+
+  const prepararFoto = async (archivo: File | undefined, posicionCambio?: number) => {
+    if (!archivo) return;
+    try {
+      const blob = await reducirFotoLlanta(archivo);
+      const url = URL.createObjectURL(blob);
+      if (posicionCambio) {
+        setDetLlantas((prev) =>
+          prev.map((l) => {
+            if (l.idposicion_79 !== posicionCambio) return l;
+            if (l.previewUrl && l.fotoBlob) URL.revokeObjectURL(l.previewUrl);
+            return { ...l, fotoBlob: blob, previewUrl: url, fotoGuardada: false };
+          })
+        );
+        setCambioFotoPos(null);
+        return;
+      }
+      setPreviewBorrador((prev) => {
+        if (prev) URL.revokeObjectURL(prev);
+        return url;
+      });
+      setFotoBorrador(blob);
+      setFotoConfirmada(false);
+    } catch (err) {
+      await showError('Foto', err instanceof Error ? err.message : 'No se pudo preparar la foto');
+    }
+  };
+
+  const subirFotosPendientes = async (idActa: number): Promise<string[]> => {
+    const fallidas: string[] = [];
+    for (const linea of detLlantas) {
+      if (!linea.iddano_llanta_79 || !linea.fotoBlob) continue;
+      const datos = new FormData();
+      datos.append('foto', linea.fotoBlob, `${posLabel(linea.idposicion_79)}.jpg`);
+      try {
+        const res = await apiFetch(`${API}/${idActa}/llantas/${linea.idposicion_79}/foto`, {
+          method: 'POST',
+          body: datos,
+        });
+        const data: ApiResponse = await res.json();
+        if (!data.success) fallidas.push(posLabel(linea.idposicion_79));
+        else {
+          setDetLlantas((prev) =>
+            prev.map((l) =>
+              l.idposicion_79 === linea.idposicion_79 ? { ...l, fotoGuardada: true, fotoBlob: undefined } : l
+            )
+          );
+        }
+      } catch {
+        fallidas.push(posLabel(linea.idposicion_79));
+      }
+    }
+    return fallidas;
+  };
+
+  const reintentarLinea = async (idPosicion: number) => {
+    if (!editingId) {
+      await showError('Foto', 'Guarde el acta y luego reintente la foto.');
+      return;
+    }
+    const fallidas = await subirFotosPendientes(editingId);
+    if (fallidas.length) await showError('Foto pendiente', `Todavía no se pudo subir: ${fallidas.join(', ')}`);
+    else await showSuccess('Foto', 'La foto quedó guardada');
   };
 
   const payload = () => ({
@@ -477,8 +572,10 @@ const TrazabilidadNeumaticoView: React.FC = () => {
       idpatron_78: r.idpatron_78 ? Number(r.idpatron_78) : null,
     })),
     llantas: detLlantas.map((l) => ({
-      ...l,
+      idllanta_79: l.idllanta_79,
+      idposicion_79: l.idposicion_79,
       iddano_llanta_79: l.iddano_llanta_79 ? Number(l.iddano_llanta_79) : null,
+      observacion_79: l.observacion_79,
     })),
     bajas,
   });
@@ -505,6 +602,10 @@ const TrazabilidadNeumaticoView: React.FC = () => {
       await showError('Llanta', 'Cada línea de llanta debe indicar la posición del bus. Quite la línea antigua y vuelva a agregarla con posición.');
       return;
     }
+    if (detLlantas.some((l) => l.iddano_llanta_79 && !l.fotoGuardada && !l.fotoBlob)) {
+      await showError('Llanta', 'Cada llanta con daño necesita la foto. Tómela, revise la vista previa y vuelva a guardar.');
+      return;
+    }
     const montajesDel = montajes.filter((m) => idsPosDelanteras.has(m.idposicion_77)).length;
     const ocupadasDel = [...idsPosOcupadas].filter((id) => idsPosDelanteras.has(id)).length;
     if (ocupadasDel + montajesDel > CAPACIDAD_TREN_DELANTERO) {
@@ -523,7 +624,20 @@ const TrazabilidadNeumaticoView: React.FC = () => {
       });
       const data: ApiResponse<Maestro> = await res.json();
       if (data.success) {
+        const idActa = editingId || data.data?.idtrazabilidad_76;
+        const fallidas = idActa ? await subirFotosPendientes(idActa) : [];
         await fetchAll();
+        if (fallidas.length) {
+          if (idActa) {
+            setEditingId(idActa);
+            setShowForm(true);
+          }
+          await showError(
+            'Foto pendiente',
+            `El acta quedó guardada. No se pudo subir la foto de ${fallidas.join(', ')}. Use Reintentar en esa línea.`
+          );
+          return;
+        }
         resetForm();
         await showSuccess('Listo', data.message || 'Intervención guardada');
       } else {
@@ -660,6 +774,10 @@ const TrazabilidadNeumaticoView: React.FC = () => {
       await showError('Llanta', 'Elija una posición del plano de esta patente.');
       return;
     }
+    if (selDanoL && (!fotoBorrador || !fotoConfirmada)) {
+      await showError('Foto', 'La llanta con daño necesita la foto. Revise la vista previa y confirme que el daño se ve.');
+      return;
+    }
     setDetLlantas((p) => [
       ...p,
       {
@@ -667,11 +785,17 @@ const TrazabilidadNeumaticoView: React.FC = () => {
         idposicion_79: Number(selPosL),
         iddano_llanta_79: selDanoL,
         observacion_79: '',
+        fotoBlob: selDanoL ? fotoBorrador || undefined : undefined,
+        previewUrl: selDanoL ? previewBorrador || undefined : undefined,
+        fotoGuardada: false,
       },
     ]);
     setSelLla('');
     setSelPosL('');
     setSelDanoL('');
+    setFotoBorrador(null);
+    setPreviewBorrador('');
+    setFotoConfirmada(false);
   };
 
   const addBaja = async () => {
@@ -724,6 +848,7 @@ const TrazabilidadNeumaticoView: React.FC = () => {
           llanta_descripcion?: string;
           posicion_codigo?: string;
           dano_codigo?: string;
+          foto_archivo_79?: string | null;
         }>;
         bajas: Array<{ neumatico_codigo?: string; neumatico_marca?: string; dano_codigo?: string }>;
       }> = await res.json();
@@ -786,6 +911,7 @@ const TrazabilidadNeumaticoView: React.FC = () => {
                 Llanta: x.llanta_codigo || x.llanta_descripcion,
                 Posición: x.posicion_codigo || '',
                 Daño: x.dano_codigo || '',
+                Foto: x.foto_archivo_79 ? 'Sí' : 'No',
               }))
             : [{ Llanta: 'Sin líneas' }]
         ),
@@ -1112,22 +1238,75 @@ const TrazabilidadNeumaticoView: React.FC = () => {
                 </div>
                 <button type="button" className="btn-primary" onClick={addLlanta}>+ Agregar</button>
               </div>
+              {selDanoL ? (
+                <div className="tz-foto-box">
+                  <label htmlFor="tz-foto-l">Foto del daño *</label>
+                  <input
+                    id="tz-foto-l"
+                    className="form-input"
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    capture="environment"
+                    onChange={(e) => void prepararFoto(e.target.files?.[0])}
+                  />
+                  {previewBorrador ? (
+                    <img className="tz-foto-preview" src={previewBorrador} alt="Vista previa de la llanta dañada" />
+                  ) : null}
+                  <label className="tz-foto-confirm">
+                    <input
+                      type="checkbox"
+                      checked={fotoConfirmada}
+                      disabled={!fotoBorrador}
+                      onChange={(e) => setFotoConfirmada(e.target.checked)}
+                    />
+                    Confirmo que el daño se ve en la foto
+                  </label>
+                </div>
+              ) : null}
               <p className="tz-detalle-hint">
-                Puede elegir cualquier posición del plano, P1 a P9, tenga o no un neumático asignado.
+                Puede elegir cualquier posición del plano, P1 a P9, tenga o no un neumático asignado. La foto se pide solo si hay daño, y se sube después de guardar el acta.
               </p>
               <div className="table-container">
                 <table className="data-table">
                   <thead>
-                    <tr><th>Llanta</th><th>Posición</th><th>Daño</th><th>Acciones</th></tr>
+                    <tr><th>Llanta</th><th>Posición</th><th>Daño</th><th>Foto</th><th>Acciones</th></tr>
                   </thead>
                   <tbody>
                     {detLlantas.length === 0 ? (
-                      <tr><td colSpan={4} className="no-data">Sin líneas de llanta</td></tr>
+                      <tr><td colSpan={5} className="no-data">Sin líneas de llanta</td></tr>
                     ) : detLlantas.map((x, i) => (
                       <tr key={`l-${i}`}>
                         <td>{llantaLabel(x.idllanta_79)}</td>
                         <td>{x.idposicion_79 ? posLabel(x.idposicion_79) : 'Sin posición'}</td>
                         <td>{danoLlaLabel(x.iddano_llanta_79)}</td>
+                        <td>
+                          {x.previewUrl ? (
+                            <button
+                              type="button"
+                              className="tz-foto-mini-btn"
+                              onClick={() => window.open(x.previewUrl, '_blank', 'noopener')}
+                              aria-label={`Ver foto de ${posLabel(x.idposicion_79)}`}
+                            >
+                              <img className="tz-foto-mini" src={x.previewUrl} alt="" />
+                            </button>
+                          ) : x.iddano_llanta_79 ? (
+                            'Pendiente'
+                          ) : (
+                            '—'
+                          )}
+                          {x.iddano_llanta_79 ? (
+                            <button
+                              type="button"
+                              className="btn-edit"
+                              onClick={() => {
+                                if (x.fotoBlob && !x.fotoGuardada && editingId) void reintentarLinea(x.idposicion_79);
+                                else setCambioFotoPos(x.idposicion_79);
+                              }}
+                            >
+                              {x.fotoBlob && !x.fotoGuardada && editingId ? 'Reintentar' : 'Cambiar'}
+                            </button>
+                          ) : null}
+                        </td>
                         <td className="actions">
                           <button type="button" className="btn-delete" onClick={() => setDetLlantas((p) => p.filter((_, j) => j !== i))} aria-label={`Quitar llanta ${llantaLabel(x.idllanta_79)}`}>🚫</button>
                         </td>
@@ -1136,6 +1315,19 @@ const TrazabilidadNeumaticoView: React.FC = () => {
                   </tbody>
                 </table>
               </div>
+              {cambioFotoPos ? (
+                <div className="tz-foto-box">
+                  <label htmlFor="tz-foto-cambio">Nueva foto para {posLabel(cambioFotoPos)}</label>
+                  <input
+                    id="tz-foto-cambio"
+                    className="form-input"
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    capture="environment"
+                    onChange={(e) => void prepararFoto(e.target.files?.[0], cambioFotoPos)}
+                  />
+                </div>
+              ) : null}
             </section>
 
             <section className="tz-detalle" aria-labelledby="tz-baja-title">

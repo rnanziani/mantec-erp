@@ -6,6 +6,12 @@ import PdfPrinter from 'pdfmake';
 import { pool } from '../db.js';
 import type { PdfDocumentDefinition } from '../utils/pdfTypes.js';
 import { CAPACIDAD_TREN_DELANTERO, esTrenDelantero } from '../utils/trenNeumatico.js';
+import {
+  borrarFotosActa,
+  rutaAbsolutaFoto,
+  type FotoGuardada,
+} from '../utils/fotoLlanta.js';
+import { limpiarFotosSinDano } from './fotoLlantaController.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -86,6 +92,13 @@ function errorAlGrabarIntervencion(
     return {
       status: 500,
       error: 'Falta la posición de la llanta. En DBeaver ejecute database/alter_tbl_79_posicion_llanta.sql con Alt+X.',
+      message: extra,
+    };
+  }
+  if (e.code === '42703' && /foto_(archivo|mini|bytes|tipo|en)_79/i.test(extra)) {
+    return {
+      status: 500,
+      error: 'Falta la ficha de la foto. En DBeaver ejecute database/alter_tbl_79_foto_llanta.sql con Alt+X.',
       message: extra,
     };
   }
@@ -375,7 +388,8 @@ async function idEstado(client: { query: typeof pool.query }, nombre: string): P
 async function insertarDetalles(
   client: { query: typeof pool.query },
   idMaestro: number,
-  d: DetallesBody
+  d: DetallesBody,
+  fotosPrevias?: Map<number, FotoGuardada>
 ): Promise<void> {
   for (const x of d.montajes || []) {
     await client.query(
@@ -400,11 +414,25 @@ async function insertarDetalles(
     );
   }
   for (const x of d.llantas || []) {
+    const previa = x.iddano_llanta_79 ? fotosPrevias?.get(Number(x.idposicion_79)) : undefined;
+    const conservar = Boolean(previa?.foto_archivo_79);
     await client.query(
       `INSERT INTO tbl_79_d_llanta_trazabilidad
-        (idtrazabilidad_79, idllanta_79, idposicion_79, iddano_llanta_79, observacion_79)
-       VALUES ($1, $2, $3, $4, $5)`,
-      [idMaestro, x.idllanta_79, x.idposicion_79, x.iddano_llanta_79 || null, x.observacion_79?.trim() || null]
+        (idtrazabilidad_79, idllanta_79, idposicion_79, iddano_llanta_79, observacion_79,
+         foto_archivo_79, foto_mini_79, foto_bytes_79, foto_tipo_79, foto_en_79)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+      [
+        idMaestro,
+        x.idllanta_79,
+        x.idposicion_79,
+        x.iddano_llanta_79 || null,
+        x.observacion_79?.trim() || null,
+        conservar ? previa?.foto_archivo_79 : null,
+        conservar ? previa?.foto_mini_79 : null,
+        conservar ? previa?.foto_bytes_79 : null,
+        conservar ? previa?.foto_tipo_79 : null,
+        conservar ? previa?.foto_en_79 : null,
+      ]
     );
   }
   for (const x of d.bajas || []) {
@@ -852,13 +880,24 @@ export const updateTrazabilidadNeumatico = async (req: Request, res: Response): 
       return;
     }
     const id = Number(req.params.id);
+    const fotosPrevias = new Map<number, FotoGuardada>();
+    const fotosActuales = await client.query<FotoGuardada & { idposicion_79: number }>(
+      `SELECT idposicion_79, foto_archivo_79, foto_mini_79, foto_bytes_79, foto_tipo_79, foto_en_79
+       FROM tbl_79_d_llanta_trazabilidad
+       WHERE idtrazabilidad_79 = $1`,
+      [id]
+    );
+    for (const fila of fotosActuales.rows) {
+      if (fila.idposicion_79) fotosPrevias.set(Number(fila.idposicion_79), fila);
+    }
     await client.query(`DELETE FROM tbl_77_d_montaje_neumatico WHERE idtrazabilidad_77 = $1`, [id]);
     await client.query(`DELETE FROM tbl_78_d_rotacion_neumatico WHERE idtrazabilidad_78 = $1`, [id]);
     await client.query(`DELETE FROM tbl_79_d_llanta_trazabilidad WHERE idtrazabilidad_79 = $1`, [id]);
     await client.query(`DELETE FROM tbl_80_d_baja_neumatico WHERE idtrazabilidad_80 = $1`, [id]);
-    await insertarDetalles(client, id, body);
+    await insertarDetalles(client, id, body, fotosPrevias);
     // No reaplicar estados/historial: eso solo ocurre al crear.
     await client.query('COMMIT');
+    await limpiarFotosSinDano(id, body.llantas || []);
 
     const maestro = await pool.query(`${MAESTRO_SELECT} WHERE m.idtrazabilidad_76 = $1`, [id]);
     res.json({ success: true, data: maestro.rows[0], message: 'Intervención actualizada' });
@@ -886,6 +925,7 @@ export const deleteTrazabilidadNeumatico = async (req: Request, res: Response): 
       res.status(404).json({ success: false, error: 'Intervención no encontrada' });
       return;
     }
+    await borrarFotosActa(Number(req.params.id));
     res.json({ success: true, message: 'Intervención eliminada' });
   } catch (error) {
     res.status(500).json({
@@ -1028,7 +1068,19 @@ export const generarActaTrazabilidadPDF = async (req: Request, res: Response): P
       txt(x.llanta_codigo || x.llanta_descripcion),
       txt(x.posicion_codigo),
       txt(x.dano_codigo),
+      x.foto_archivo_79 ? 'Sí' : x.iddano_llanta_79 ? 'Pendiente' : '—',
     ]);
+    const fotosLlanta = (d.llantas as Array<Record<string, unknown>>)
+      .map((x) => {
+        const absoluta = rutaAbsolutaFoto(typeof x.foto_mini_79 === 'string' ? x.foto_mini_79 : null);
+        if (!absoluta || !fs.existsSync(absoluta)) return null;
+        return {
+          posicion: txt(x.posicion_codigo),
+          dano: txt(x.dano_codigo),
+          image: `data:image/jpeg;base64,${fs.readFileSync(absoluta).toString('base64')}`,
+        };
+      })
+      .filter((x): x is { posicion: string; dano: string; image: string } => Boolean(x));
     const bajas = (d.bajas as Array<Record<string, unknown>>).map((x) => [
       txt(x.neumatico_codigo),
       txt(x.neumatico_marca),
@@ -1074,7 +1126,22 @@ export const generarActaTrazabilidadPDF = async (req: Request, res: Response): P
         ...bloqueDiagrama,
         ...sectionTable('1. Montaje (neumático nuevo)', ['Neumático', 'Marca', 'Posición'], montajes),
         ...sectionTable('2. Rotación (usado)', ['Neumático', 'Marca', 'Origen', 'Destino', 'Patrón'], rotaciones),
-        ...sectionTable('3. Llanta', ['Llanta', 'Posición', 'Daño'], llantas),
+        ...sectionTable('3. Llanta', ['Llanta', 'Posición', 'Daño', 'Foto'], llantas),
+        ...(fotosLlanta.length
+          ? [
+              { text: 'Fotos de llantas dañadas', style: 'sectionTitle', margin: [0, 8, 0, 4] },
+              {
+                columns: fotosLlanta.map((f) => ({
+                  width: 90,
+                  stack: [
+                    { image: f.image, width: 72, margin: [0, 0, 0, 2] },
+                    { text: `${f.posicion} · ${f.dano}`, fontSize: 7, alignment: 'center' },
+                  ],
+                })),
+                columnGap: 8,
+              },
+            ]
+          : []),
         ...sectionTable('4. Baja', ['Neumático', 'Marca', 'Daño'], bajas),
         {
           text: 'El conductor corresponde a quien conducía en esta intervención, no necesariamente al responsable del daño.',
