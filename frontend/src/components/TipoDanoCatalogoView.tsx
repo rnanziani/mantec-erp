@@ -18,11 +18,26 @@ interface Row {
   actualizado: string;
 }
 
+type SortKey = 'id' | 'codigo' | 'descripcion' | 'orden' | 'activo' | 'creado' | 'actualizado';
+type SortDir = 'asc' | 'desc';
+
 function fechaCatalogo(valor: string): string {
   if (!valor) return '—';
   const fecha = new Date(valor);
   if (Number.isNaN(fecha.getTime())) return valor.slice(0, 16).replace('T', ' ');
   return fecha.toLocaleString('es-CL', { dateStyle: 'short', timeStyle: 'short' });
+}
+
+function instante(valor: string): number {
+  const ms = Date.parse(valor);
+  return Number.isNaN(ms) ? 0 : ms;
+}
+
+function compararFilas(a: Row, b: Row, key: SortKey): number {
+  if (key === 'id' || key === 'orden') return a[key] - b[key];
+  if (key === 'activo') return Number(a.activo) - Number(b.activo);
+  if (key === 'creado' || key === 'actualizado') return instante(a[key]) - instante(b[key]);
+  return a[key].localeCompare(b[key], 'es', { sensitivity: 'base' });
 }
 
 interface ApiResponse<T = unknown> {
@@ -85,6 +100,8 @@ const TipoDanoCatalogoView: React.FC<{ kind: Kind }> = ({ kind }) => {
   const [orden, setOrden] = useState('1');
   const [activo, setActivo] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
+  const [sortKey, setSortKey] = useState<SortKey>(kind === 'neumatico' ? 'orden' : 'codigo');
+  const [sortDir, setSortDir] = useState<SortDir>('asc');
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 10;
   const API_URL = apiUrl(cfg.api);
@@ -105,6 +122,9 @@ const TipoDanoCatalogoView: React.FC<{ kind: Kind }> = ({ kind }) => {
   };
 
   useEffect(() => {
+    setSortKey(kind === 'neumatico' ? 'orden' : 'codigo');
+    setSortDir('asc');
+    setCurrentPage(1);
     fetchData();
   }, [kind]);
 
@@ -117,9 +137,33 @@ const TipoDanoCatalogoView: React.FC<{ kind: Kind }> = ({ kind }) => {
         String(p.id).includes(q) ||
         String(p.orden).includes(q)
     );
-    if (kind !== 'neumatico') return lista;
-    return [...lista].sort((a, b) => a.orden - b.orden || a.codigo.localeCompare(b.codigo));
-  }, [items, searchTerm, kind]);
+    const signo = sortDir === 'asc' ? 1 : -1;
+    return [...lista].sort((a, b) => compararFilas(a, b, sortKey) * signo || a.codigo.localeCompare(b.codigo, 'es'));
+  }, [items, searchTerm, sortKey, sortDir]);
+
+  const ordenarPor = (key: SortKey) => {
+    setSortDir((dir) => (sortKey === key && dir === 'asc' ? 'desc' : 'asc'));
+    setSortKey(key);
+    setCurrentPage(1);
+  };
+
+  const thOrden = (key: SortKey, label: string) => (
+    <th
+      scope="col"
+      className={`sortable${sortKey === key ? (sortDir === 'asc' ? ' sort-asc' : ' sort-desc') : ''}`}
+      aria-sort={sortKey === key ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}
+      tabIndex={0}
+      onClick={() => ordenarPor(key)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          ordenarPor(key);
+        }
+      }}
+    >
+      {label}
+    </th>
+  );
 
   const pageItems = filtered.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
   const totalPages = Math.ceil(filtered.length / itemsPerPage) || 1;
@@ -259,21 +303,21 @@ const TipoDanoCatalogoView: React.FC<{ kind: Kind }> = ({ kind }) => {
         </div>
       )}
       <div className="form-container">
-        <input className="form-input" placeholder="Buscar..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} aria-label={`Buscar ${cfg.title}`} />
+        <input className="form-input" placeholder="Buscar..." value={searchTerm} onChange={(e) => { setSearchTerm(e.target.value); setCurrentPage(1); }} aria-label={`Buscar ${cfg.title}`} />
       </div>
       {loading ? <p>Cargando...</p> : (
         <div className="table-container">
           <table className="data-table">
             <thead>
               <tr>
-                <th>ID</th>
-                <th>Código</th>
-                <th>Descripción</th>
-                {kind === 'neumatico' ? <th>Orden</th> : null}
-                <th>Activo</th>
-                <th>Creado</th>
-                <th>Actualizado</th>
-                <th>Acciones</th>
+                {thOrden('id', 'ID')}
+                {thOrden('codigo', 'Código')}
+                {thOrden('descripcion', 'Descripción')}
+                {kind === 'neumatico' ? thOrden('orden', 'Orden') : null}
+                {thOrden('activo', 'Activo')}
+                {thOrden('creado', 'Creado')}
+                {thOrden('actualizado', 'Actualizado')}
+                <th scope="col">Acciones</th>
               </tr>
             </thead>
             <tbody>
