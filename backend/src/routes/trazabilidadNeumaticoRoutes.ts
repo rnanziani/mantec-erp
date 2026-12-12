@@ -2,6 +2,7 @@ import { Router } from 'express';
 import {
   getAllTrazabilidadNeumatico,
   getDisponibilidadMontaje,
+  getMaquinasCubiertas,
   getTrazabilidadNeumaticoById,
   createTrazabilidadNeumatico,
   updateTrazabilidadNeumatico,
@@ -12,6 +13,7 @@ import {
 const router = Router();
 router.get('/', getAllTrazabilidadNeumatico);
 router.get('/disponibilidad', getDisponibilidadMontaje);
+router.get('/maquinas-cubiertas', getMaquinasCubiertas);
 router.get('/:id/acta-pdf', generarActaTrazabilidadPDF);
 router.get('/:id', getTrazabilidadNeumaticoById);
 router.post('/', createTrazabilidadNeumatico);

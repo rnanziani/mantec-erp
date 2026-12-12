@@ -539,6 +539,67 @@ async function cargarDetalles(id: number) {
   };
 }
 
+/** Cubiertas montadas hoy por máquina activa. 0 = sin asignar en el ERP. */
+export const getMaquinasCubiertas = async (_req: Request, res: Response): Promise<void> => {
+  try {
+    const result = await pool.query<{ idmaquina_11: number; cubiertas: number }>(
+      `WITH ev AS (
+          SELECT d.idneumatico_77 AS idneu,
+                 d.idposicion_77 AS idpos,
+                 m.idmaquina_76 AS idmaq,
+                 (m.fecha_76 + COALESCE(m.hora_76, time '00:00')) AS ts,
+                 m.idtrazabilidad_76 AS idacta,
+                 1 AS tipo
+            FROM tbl_77_d_montaje_neumatico d
+            JOIN tbl_76_m_trazabilidad_neumatico m ON m.idtrazabilidad_76 = d.idtrazabilidad_77
+          UNION ALL
+          SELECT d.idneumatico_78,
+                 d.idposicion_destino_78,
+                 m.idmaquina_76,
+                 (m.fecha_76 + COALESCE(m.hora_76, time '00:00')),
+                 m.idtrazabilidad_76,
+                 2
+            FROM tbl_78_d_rotacion_neumatico d
+            JOIN tbl_76_m_trazabilidad_neumatico m ON m.idtrazabilidad_76 = d.idtrazabilidad_78
+          UNION ALL
+          SELECT d.idneumatico_80,
+                 NULL::int4,
+                 m.idmaquina_76,
+                 (m.fecha_76 + COALESCE(m.hora_76, time '00:00')),
+                 m.idtrazabilidad_76,
+                 3
+            FROM tbl_80_d_baja_neumatico d
+            JOIN tbl_76_m_trazabilidad_neumatico m ON m.idtrazabilidad_76 = d.idtrazabilidad_80
+        ),
+        ult AS (
+          SELECT DISTINCT ON (idneu) idneu, idpos, idmaq, tipo
+            FROM ev
+           ORDER BY idneu, ts DESC, idacta DESC, tipo DESC
+        ),
+        montadas AS (
+          SELECT idmaq, COUNT(*)::int AS cubiertas
+            FROM ult
+           WHERE tipo <> 3
+             AND idpos IS NOT NULL
+           GROUP BY idmaq
+        )
+        SELECT m.idmaquina_11,
+               COALESCE(montadas.cubiertas, 0)::int AS cubiertas
+          FROM tbl_11_maquina m
+          LEFT JOIN montadas ON montadas.idmaq = m.idmaquina_11
+         WHERE m.estado_11 = true
+         ORDER BY m.numinterno_11 ASC`
+    );
+    res.json({ success: true, data: result.rows, count: result.rowCount });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      error: 'Error al consultar máquinas con cubiertas',
+      message: error instanceof Error ? error.message : 'Error desconocido',
+    });
+  }
+};
+
 export const getDisponibilidadMontaje = async (req: Request, res: Response): Promise<void> => {
   try {
     const idMaquina = Number(req.query.idmaquina);

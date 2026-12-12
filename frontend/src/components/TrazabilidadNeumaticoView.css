@@ -8,8 +8,23 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 16px;
-  margin-bottom: 16px;
+  margin-bottom: 8px;
   align-items: end;
+}
+
+.tz-filtro-hint {
+  margin: 0 0 16px;
+}
+
+.tz-maestro-row .form-group {
+  margin-bottom: 0;
+  min-width: 0;
+}
+
+.tz-filtro-hint {
+  color: #6b7280;
+  font-size: 0.8rem;
+  line-height: 1.35;
 }
 
 .tz-maestro-meta {
@@ -141,7 +156,7 @@
 
 @media (min-width: 1100px) {
   .tz-maestro-row {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 
   .tz-maestro-meta {

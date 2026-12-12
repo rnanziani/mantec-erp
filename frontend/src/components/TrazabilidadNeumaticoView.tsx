@@ -81,6 +81,8 @@ const TrazabilidadNeumaticoView: React.FC = () => {
   const itemsPerPage = 10;
 
   const [idMaquina, setIdMaquina] = useState('');
+  const [filtroMaquina, setFiltroMaquina] = useState<'todas' | 'sin' | 'con'>('todas');
+  const [cubiertasPorMaquina, setCubiertasPorMaquina] = useState<Record<number, number>>({});
   const [idConductor, setIdConductor] = useState('');
   const [idTecnico, setIdTecnico] = useState('');
   const [km, setKm] = useState('0');
@@ -122,6 +124,7 @@ const TrazabilidadNeumaticoView: React.FC = () => {
       const urls = [
         API,
         apiUrl('/maquinas?activo=1'),
+        apiUrl('/trazabilidad-neumatico/maquinas-cubiertas'),
         apiUrl('/trabajadores'),
         apiUrl('/tecnicos'),
         apiUrl('/neumaticos'),
@@ -133,10 +136,19 @@ const TrazabilidadNeumaticoView: React.FC = () => {
       ];
       const ress = await Promise.all(urls.map((u) => apiFetch(u)));
       const jsons = await Promise.all(ress.map((r) => r.json()));
-      const [t, mq, tr, te, ne, po, pa, ll, dn, dl] = jsons as ApiResponse<unknown[]>[];
+      const [t, mq, cub, tr, te, ne, po, pa, ll, dn, dl] = jsons as ApiResponse<unknown[]>[];
       if (t.success && Array.isArray(t.data)) setRegistros(t.data as Maestro[]);
       else setError(t.error || 'Error al cargar intervenciones');
       if (mq.success && Array.isArray(mq.data)) setMaquinas(mq.data as typeof maquinas);
+      if (cub.success && Array.isArray(cub.data)) {
+        const mapa: Record<number, number> = {};
+        (cub.data as Array<{ idmaquina_11: number; cubiertas: number }>).forEach((row) => {
+          mapa[Number(row.idmaquina_11)] = Number(row.cubiertas) || 0;
+        });
+        setCubiertasPorMaquina(mapa);
+      } else {
+        setCubiertasPorMaquina({});
+      }
       if (tr.success && Array.isArray(tr.data)) setTrabajadores(tr.data as typeof trabajadores);
       if (te.success && Array.isArray(te.data)) setTecnicos(te.data as typeof tecnicos);
       if (ne.success && Array.isArray(ne.data)) setNeumaticos(ne.data as typeof neumaticos);
@@ -207,12 +219,38 @@ const TrazabilidadNeumaticoView: React.FC = () => {
     () =>
       maquinas
         .filter((m) => m.estado_11 !== false)
-        .map((m) => ({
-          value: String(m.idmaquina_11),
-          label: `${m.numinterno_11 || ''} ${m.ppu_11 || ''}`.trim(),
-        })),
-    [maquinas]
+        .filter((m) => {
+          const id = Number(m.idmaquina_11);
+          if (editingId && String(id) === idMaquina) return true;
+          const n = cubiertasPorMaquina[id] ?? 0;
+          if (filtroMaquina === 'sin') return n === 0;
+          if (filtroMaquina === 'con') return n > 0;
+          return true;
+        })
+        .map((m) => {
+          const n = cubiertasPorMaquina[Number(m.idmaquina_11)] ?? 0;
+          const base = `${m.numinterno_11 || ''} ${m.ppu_11 || ''}`.trim();
+          return {
+            value: String(m.idmaquina_11),
+            label: `${base} · ${n} ${n === 1 ? 'cubierta' : 'cubiertas'}`,
+            keywords: `${m.numinterno_11 || ''} ${m.ppu_11 || ''} ${n}`,
+          };
+        }),
+    [maquinas, filtroMaquina, cubiertasPorMaquina, editingId, idMaquina]
   );
+
+  const cambiarFiltroMaquina = (valor: 'todas' | 'sin' | 'con') => {
+    setFiltroMaquina(valor);
+    if (!idMaquina || editingId) return;
+    const n = cubiertasPorMaquina[Number(idMaquina)] ?? 0;
+    const sigue =
+      valor === 'todas' || (valor === 'sin' && n === 0) || (valor === 'con' && n > 0);
+    if (!sigue) {
+      setIdMaquina('');
+      setSelNeuR('');
+      setSelNeuB('');
+    }
+  };
   const tecnicoOptions = useMemo(
     () =>
       tecnicos.map((t) => ({
@@ -372,6 +410,7 @@ const TrazabilidadNeumaticoView: React.FC = () => {
     }
     const { maestro } = data.data;
     setEditingId(id);
+    setFiltroMaquina('todas');
     setIdMaquina(String(maestro.idmaquina_76));
     setIdConductor(String(maestro.idconductor_76));
     setIdTecnico(String(maestro.idtecnico_76));
@@ -796,6 +835,20 @@ const TrazabilidadNeumaticoView: React.FC = () => {
 
           <div className="tz-maestro-row">
             <div className="form-group">
+              <label htmlFor="tz-filtro-maq">Cubiertas asignadas</label>
+              <select
+                id="tz-filtro-maq"
+                className="form-input"
+                value={filtroMaquina}
+                onChange={(e) => cambiarFiltroMaquina(e.target.value as 'todas' | 'sin' | 'con')}
+                aria-describedby="tz-filtro-maq-hint"
+              >
+                <option value="todas">Todas las máquinas</option>
+                <option value="sin">Sin neumáticos asignados</option>
+                <option value="con">Con neumáticos asignados</option>
+              </select>
+            </div>
+            <div className="form-group">
               <label htmlFor="tz-maq">Máquina *</label>
               <SearchableSelect
                 id="tz-maq"
@@ -820,6 +873,9 @@ const TrazabilidadNeumaticoView: React.FC = () => {
               <SearchableSelect id="tz-tec" value={idTecnico} onChange={setIdTecnico} options={tecnicoOptions} placeholder="Buscar técnico..." required emptyMessage="Sin técnicos" />
             </div>
           </div>
+          <p id="tz-filtro-maq-hint" className="tz-filtro-hint">
+            Sin asignar: primera carga, o bus nuevo/usado que aún no tiene cubiertas en el sistema. El número junto a la patente es cuántas cubiertas tiene montadas hoy.
+          </p>
 
           <div className="tz-maestro-meta">
             <div className="form-group">
