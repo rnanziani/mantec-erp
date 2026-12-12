@@ -213,3 +213,17 @@
   border-radius: 4px;
   display: block;
 }
+
+.tz-foto-celda {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.tz-foto-peso {
+  margin: 0;
+  font-size: 0.8rem;
+  color: #495057;
+  white-space: nowrap;
+}
