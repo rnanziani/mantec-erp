@@ -210,9 +210,6 @@ const PosicionNeumaticoView: React.FC = () => {
                   onChange={(e) => setForm({ ...form, numero_73: e.target.value })}
                   aria-describedby="pos-num-hint"
                 />
-                <small id="pos-num-hint" className="form-hint">
-                  1 a 8: ejes del bus. 9: repuesto.
-                </small>
               </div>
               <div className="form-group">
                 <label htmlFor="pos-orden">Orden</label>
@@ -234,6 +231,9 @@ const PosicionNeumaticoView: React.FC = () => {
                 Activo
               </label>
             </div>
+            <p id="pos-num-hint" className="posicion-form-hint">
+              1 a 8: ejes del bus. 9: repuesto.
+            </p>
           </form>
         </div>
       )}
