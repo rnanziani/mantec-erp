@@ -107,8 +107,17 @@
 }
 
 .tz-detalle-add--5,
-.tz-detalle-add--llanta {
+.tz-detalle-add--llanta,
+.tz-detalle-add--baja {
   grid-template-columns: minmax(0, 1fr);
+}
+
+.tz-pos-fija {
+  margin: 0;
+  min-height: 38px;
+  display: flex;
+  align-items: center;
+  font-weight: 600;
 }
 
 .tz-detalle-add .form-group {
@@ -151,7 +160,8 @@
   }
 
   .tz-detalle-add--5,
-  .tz-detalle-add--llanta {
+  .tz-detalle-add--llanta,
+  .tz-detalle-add--baja {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
@@ -175,6 +185,10 @@
 
   .tz-detalle-add--llanta {
     grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr) auto;
+  }
+
+  .tz-detalle-add--baja {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 0.8fr) auto;
   }
 }
 

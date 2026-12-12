@@ -70,7 +70,7 @@ const TrazabilidadNeumaticoView: React.FC = () => {
   const [posiciones, setPosiciones] = useState<Array<{ idposicion_73: number; codigo_73: string; numero_73?: number | null }>>([]);
   const [patrones, setPatrones] = useState<Array<{ id_patron_35: number; codigo_patron_35: string }>>([]);
   const [llantas, setLlantas] = useState<Array<{ id_llanta_36: number; descripcion_llanta_36: string; codigo_36?: string }>>([]);
-  const [danosNeu, setDanosNeu] = useState<Array<{ iddano_neumatico_74: number; codigo_74: string }>>([]);
+  const [danosNeu, setDanosNeu] = useState<Array<{ iddano_neumatico_74: number; codigo_74: string; orden_74?: number }>>([]);
   const [danosLla, setDanosLla] = useState<Array<{ iddano_llanta_75: number; codigo_75: string }>>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -105,7 +105,15 @@ const TrazabilidadNeumaticoView: React.FC = () => {
       previewUrl?: string;
     }>
   >([]);
-  const [bajas, setBajas] = useState<Array<{ idneumatico_80: number; iddano_neumatico_80: number; observacion_80: string }>>([]);
+  const [bajas, setBajas] = useState<Array<{ idneumatico_80: number; iddano_neumatico_80: number; idposicion_80: number; observacion_80: string }>>([]);
+  const [fotosBaja, setFotosBaja] = useState<Array<{
+    iddano: number;
+    fotoBlob?: Blob;
+    fotoBytes?: number;
+    previewUrl?: string;
+    fotoGuardada?: boolean;
+    confirmada: boolean;
+  }>>([]);
 
   const [selNeuM, setSelNeuM] = useState('');
   const [selPosM, setSelPosM] = useState('');
@@ -113,10 +121,12 @@ const TrazabilidadNeumaticoView: React.FC = () => {
     neumaticos: number[];
     posiciones: number[];
     enMaquina: number[];
+    ubicaciones: Array<{ idneu: number; idpos: number | null; idmaq: number }>;
   }>({
     neumaticos: [],
     posiciones: [],
     enMaquina: [],
+    ubicaciones: [],
   });
   const [selNeuR, setSelNeuR] = useState('');
   const [selOri, setSelOri] = useState('');
@@ -131,6 +141,7 @@ const TrazabilidadNeumaticoView: React.FC = () => {
   const [cambioFotoPos, setCambioFotoPos] = useState<number | null>(null);
   const [selNeuB, setSelNeuB] = useState('');
   const [selDanoN, setSelDanoN] = useState('');
+  const [selPosB, setSelPosB] = useState('');
 
   const API = apiUrl('/trazabilidad-neumatico');
 
@@ -189,7 +200,7 @@ const TrazabilidadNeumaticoView: React.FC = () => {
   useEffect(() => {
     const loadOcupacion = async () => {
       if (!idMaquina) {
-        setOcupacion({ neumaticos: [], posiciones: [], enMaquina: [] });
+        setOcupacion({ neumaticos: [], posiciones: [], enMaquina: [], ubicaciones: [] });
         return;
       }
       try {
@@ -200,20 +211,26 @@ const TrazabilidadNeumaticoView: React.FC = () => {
           neumaticos: number[];
           posiciones: number[];
           enMaquina?: number[];
+          ubicaciones?: Array<{ idneu: number; idpos: number | null; idmaq: number }>;
         }> = await res.json();
         if (data.success && data.data) {
           setOcupacion({
             neumaticos: (data.data.neumaticos || []).map(Number),
             posiciones: (data.data.posiciones || []).map(Number),
             enMaquina: (data.data.enMaquina || []).map(Number),
+            ubicaciones: (data.data.ubicaciones || []).map((u) => ({
+              idneu: Number(u.idneu),
+              idpos: u.idpos == null ? null : Number(u.idpos),
+              idmaq: Number(u.idmaq),
+            })),
           });
         } else {
           console.error('Disponibilidad de montaje:', data.error || data.message);
-          setOcupacion({ neumaticos: [], posiciones: [], enMaquina: [] });
+          setOcupacion({ neumaticos: [], posiciones: [], enMaquina: [], ubicaciones: [] });
         }
       } catch (err) {
         console.error('Disponibilidad de montaje:', err);
-        setOcupacion({ neumaticos: [], posiciones: [], enMaquina: [] });
+        setOcupacion({ neumaticos: [], posiciones: [], enMaquina: [], ubicaciones: [] });
       }
     };
     void loadOcupacion();
@@ -349,11 +366,59 @@ const TrazabilidadNeumaticoView: React.FC = () => {
     () => neuOptions.filter((o) => idsNeuEnMaquina.has(Number(o.value))),
     [neuOptions, idsNeuEnMaquina]
   );
+  const idsNeuEnOtraMaquina = useMemo(() => {
+    const ids = new Set<number>();
+    const idmaq = Number(idMaquina);
+    ocupacion.ubicaciones.forEach((u) => {
+      if (u.idmaq !== idmaq) ids.add(u.idneu);
+    });
+    return ids;
+  }, [ocupacion.ubicaciones, idMaquina]);
+  const patenteSinCubiertas = Boolean(idMaquina) && idsNeuEnMaquina.size === 0;
+  const posicionDerivadaBaja = (idNeu: number): number | null => {
+    const rot = rotaciones.find((r) => r.idneumatico_78 === idNeu);
+    if (rot) return rot.idposicion_destino_78;
+    const mon = montajes.find((m) => m.idneumatico_77 === idNeu);
+    if (mon) return mon.idposicion_77;
+    const ub = ocupacion.ubicaciones.find((u) => u.idneu === idNeu && u.idmaq === Number(idMaquina));
+    return ub?.idpos ?? null;
+  };
+  const neuOptionsBaja = useMemo(() => {
+    const ya = new Set(bajas.map((b) => b.idneumatico_80));
+    if (!patenteSinCubiertas) {
+      return neuOptionsEnMaquina.filter((o) => !ya.has(Number(o.value)));
+    }
+    return neuOptions.filter((o) => {
+      const id = Number(o.value);
+      if (ya.has(id) || idsNeuEnOtraMaquina.has(id)) return false;
+      const est = String(neumaticos.find((n) => n.id_neumatico_31 === id)?.estado_33 || '').trim().toUpperCase();
+      return est !== 'BAJA' && est !== 'MONTADO';
+    });
+  }, [bajas, patenteSinCubiertas, neuOptionsEnMaquina, neuOptions, idsNeuEnOtraMaquina, neumaticos]);
+  const posicionFijaBaja = selNeuB && !patenteSinCubiertas ? posicionDerivadaBaja(Number(selNeuB)) : null;
+  const posOptionsBaja = useMemo(() => {
+    const usadas = new Set(bajas.map((b) => b.idposicion_80));
+    return posOptions.filter((o) => !usadas.has(Number(o.value)));
+  }, [posOptions, bajas]);
+  const danosBajaPresentes = useMemo(() => {
+    const ids = [...new Set(bajas.map((b) => b.iddano_neumatico_80))];
+    return ids
+      .map((id) => danosNeu.find((d) => d.iddano_neumatico_74 === id))
+      .filter((d): d is { iddano_neumatico_74: number; codigo_74: string; orden_74?: number } => Boolean(d))
+      .sort((a, b) => (Number(a.orden_74) || 9999) - (Number(b.orden_74) || 9999));
+  }, [bajas, danosNeu]);
   const mensajeNeuMaquina = !idMaquina
     ? 'Seleccione la patente en la cabecera'
     : neuOptionsEnMaquina.length === 0
       ? 'Esta patente no tiene cubiertas montadas. Si otra unidad prestó un neumático, informe a jefatura'
       : 'Ninguna cubierta de esta patente coincide';
+  const mensajeNeuBaja = !idMaquina
+    ? 'Seleccione la patente en la cabecera'
+    : patenteSinCubiertas
+      ? neuOptionsBaja.length === 0
+        ? 'No hay cubiertas libres. Una cubierta montada en otra máquina se informa a jefatura'
+        : 'Ninguna cubierta libre coincide'
+      : mensajeNeuMaquina;
   const posOptionsLlanta = useMemo(() => {
     if (!idMaquina) return [];
     return posOptions.filter((o) => !detLlantas.some((l) => String(l.idposicion_79) === o.value));
@@ -380,10 +445,27 @@ const TrazabilidadNeumaticoView: React.FC = () => {
     () => danosLla.map((d) => ({ value: String(d.iddano_llanta_75), label: d.codigo_75 })),
     [danosLla]
   );
-  const danoNeuOptions = useMemo(
-    () => danosNeu.map((d) => ({ value: String(d.iddano_neumatico_74), label: d.codigo_74 })),
+  const danosNeuOrdenados = useMemo(
+    () =>
+      [...danosNeu].sort(
+        (a, b) => (Number(a.orden_74) || 9999) - (Number(b.orden_74) || 9999) || a.codigo_74.localeCompare(b.codigo_74, 'es')
+      ),
     [danosNeu]
   );
+  const danoNeuOptions = useMemo(
+    () => danosNeuOrdenados.map((d) => ({ value: String(d.iddano_neumatico_74), label: d.codigo_74 })),
+    [danosNeuOrdenados]
+  );
+  const bajasVista = useMemo(() => {
+    const ordenDe = (idDano: number) =>
+      Number(danosNeu.find((d) => d.iddano_neumatico_74 === idDano)?.orden_74) || 9999;
+    return bajas
+      .map((linea, indice) => ({ linea, indice }))
+      .sort(
+        (a, b) =>
+          ordenDe(a.linea.iddano_neumatico_80) - ordenDe(b.linea.iddano_neumatico_80) || a.indice - b.indice
+      );
+  }, [bajas, danosNeu]);
   const patronOptions = useMemo(
     () => patrones.map((p) => ({ value: String(p.id_patron_35), label: p.codigo_patron_35 })),
     [patrones]
@@ -422,6 +504,13 @@ const TrazabilidadNeumaticoView: React.FC = () => {
     setCambioFotoPos(null);
     setSelNeuB('');
     setSelDanoN('');
+    setSelPosB('');
+    setFotosBaja((prev) => {
+      prev.forEach((f) => {
+        if (f.previewUrl && f.fotoBlob) URL.revokeObjectURL(f.previewUrl);
+      });
+      return [];
+    });
     setError('');
   };
 
@@ -432,7 +521,7 @@ const TrazabilidadNeumaticoView: React.FC = () => {
       montajes: typeof montajes;
       rotaciones: Array<typeof rotaciones[number] & { idpatron_78?: number | null }>;
       llantas: Array<typeof detLlantas[number] & { iddano_llanta_79?: number | null; foto_archivo_79?: string | null; foto_bytes_79?: number | null }>;
-      bajas: typeof bajas;
+      bajas: Array<typeof bajas[number] & { foto_archivo_81?: string | null; foto_bytes_81?: number | null }>;
     }> = await res.json();
     if (!data.success || !data.data) {
       await showError('Error', data.error || 'No se pudo cargar');
@@ -475,11 +564,25 @@ const TrazabilidadNeumaticoView: React.FC = () => {
         fotoBytes: x.foto_bytes_79 ? Number(x.foto_bytes_79) : undefined,
       }))
     );
-    setBajas(
-      (data.data.bajas || []).map((x) => ({
-        idneumatico_80: x.idneumatico_80,
-        iddano_neumatico_80: x.iddano_neumatico_80,
-        observacion_80: x.observacion_80 || '',
+    const bajasCargadas = (data.data.bajas || []).map((x) => ({
+      idneumatico_80: x.idneumatico_80,
+      iddano_neumatico_80: x.iddano_neumatico_80,
+      idposicion_80: Number(x.idposicion_80) || 0,
+      observacion_80: x.observacion_80 || '',
+    }));
+    setBajas(bajasCargadas);
+    const fotosPorDano = new Map<number, { foto_archivo_81?: string | null; foto_bytes_81?: number | null }>();
+    (data.data.bajas || []).forEach((x) => {
+      if (!fotosPorDano.has(x.iddano_neumatico_80)) {
+        fotosPorDano.set(x.iddano_neumatico_80, { foto_archivo_81: x.foto_archivo_81, foto_bytes_81: x.foto_bytes_81 });
+      }
+    });
+    setFotosBaja(
+      [...fotosPorDano.entries()].map(([iddano, foto]) => ({
+        iddano,
+        fotoGuardada: Boolean(foto.foto_archivo_81),
+        fotoBytes: foto.foto_bytes_81 ? Number(foto.foto_bytes_81) : undefined,
+        confirmada: Boolean(foto.foto_archivo_81),
       }))
     );
     setShowForm(true);
@@ -492,6 +595,14 @@ const TrazabilidadNeumaticoView: React.FC = () => {
       setDetLlantas((prev) =>
         prev.map((l) => (l.idposicion_79 === Number(linea.idposicion_79) ? { ...l, previewUrl: url, fotoGuardada: true } : l))
       );
+    }
+    for (const [iddano, foto] of fotosPorDano) {
+      if (!foto.foto_archivo_81) continue;
+      const resFoto = await apiFetch(`${API}/${id}/bajas/${iddano}/foto-mini`);
+      if (!resFoto.ok) continue;
+      const blob = await resFoto.blob();
+      const url = URL.createObjectURL(blob);
+      setFotosBaja((prev) => prev.map((f) => (f.iddano === iddano ? { ...f, previewUrl: url, fotoGuardada: true } : f)));
     }
   };
 
@@ -548,10 +659,56 @@ const TrazabilidadNeumaticoView: React.FC = () => {
         fallidas.push(posLabel(linea.idposicion_79));
       }
     }
+    for (const foto of fotosBaja) {
+      if (!foto.fotoBlob) continue;
+      const datos = new FormData();
+      const codigo = danosNeu.find((d) => d.iddano_neumatico_74 === foto.iddano)?.codigo_74 || String(foto.iddano);
+      datos.append('foto', foto.fotoBlob, `${codigo}.jpg`);
+      try {
+        const res = await apiFetch(`${API}/${idActa}/bajas/${foto.iddano}/foto`, { method: 'POST', body: datos });
+        const data: ApiResponse = await res.json();
+        if (!data.success) fallidas.push(codigo);
+        else {
+          setFotosBaja((prev) =>
+            prev.map((f) =>
+              f.iddano === foto.iddano
+                ? { ...f, fotoGuardada: true, fotoBytes: f.fotoBytes || f.fotoBlob?.size, fotoBlob: undefined, confirmada: true }
+                : f
+            )
+          );
+        }
+      } catch {
+        fallidas.push(codigo);
+      }
+    }
     return fallidas;
   };
 
-  const reintentarLinea = async (idPosicion: number) => {
+  const prepararFotoBaja = async (iddano: number, archivo: File | undefined) => {
+    if (!archivo) return;
+    try {
+      const blob = await reducirFotoLlanta(archivo);
+      const url = URL.createObjectURL(blob);
+      setFotosBaja((prev) => {
+        const actual = prev.find((f) => f.iddano === iddano);
+        if (actual?.previewUrl && actual.fotoBlob) URL.revokeObjectURL(actual.previewUrl);
+        const siguiente = {
+          iddano,
+          fotoBlob: blob,
+          fotoBytes: blob.size,
+          previewUrl: url,
+          fotoGuardada: false,
+          confirmada: false,
+        };
+        if (!actual) return [...prev, siguiente];
+        return prev.map((f) => (f.iddano === iddano ? siguiente : f));
+      });
+    } catch (err) {
+      await showError('Foto', err instanceof Error ? err.message : 'No se pudo preparar la foto');
+    }
+  };
+
+  const reintentarLinea = async () => {
     if (!editingId) {
       await showError('Foto', 'Guarde el acta y luego reintente la foto.');
       return;
@@ -608,6 +765,26 @@ const TrazabilidadNeumaticoView: React.FC = () => {
     }
     if (detLlantas.some((l) => l.iddano_llanta_79 && !l.fotoGuardada && !l.fotoBlob)) {
       await showError('Llanta', 'Cada llanta con daño necesita la foto. Tómela, revise la vista previa y vuelva a guardar.');
+      return;
+    }
+    if (bajas.some((b) => !b.idposicion_80)) {
+      await showError('Baja', 'Cada baja debe indicar la posición. Quite la línea antigua y vuelva a agregarla con posición.');
+      return;
+    }
+    const fotoPendiente = danosBajaPresentes.find((d) => {
+      const foto = fotosBaja.find((f) => f.iddano === d.iddano_neumatico_74);
+      return !foto?.fotoGuardada && !foto?.fotoBlob;
+    });
+    if (fotoPendiente) {
+      await showError('Baja', `El daño ${fotoPendiente.codigo_74} necesita una foto. Dos cubiertas con el mismo daño comparten esa foto.`);
+      return;
+    }
+    const fotoSinConfirmar = danosBajaPresentes.find((d) => {
+      const foto = fotosBaja.find((f) => f.iddano === d.iddano_neumatico_74);
+      return Boolean(foto?.fotoBlob) && !foto?.confirmada;
+    });
+    if (fotoSinConfirmar) {
+      await showError('Baja', `Confirme que el daño ${fotoSinConfirmar.codigo_74} se ve en la foto.`);
       return;
     }
     const montajesDel = montajes.filter((m) => idsPosDelanteras.has(m.idposicion_77)).length;
@@ -816,19 +993,57 @@ const TrazabilidadNeumaticoView: React.FC = () => {
       await showError('Detalle baja', 'Seleccione neumático y tipo de daño');
       return;
     }
-    if (!idsNeuEnMaquina.has(Number(selNeuB))) {
+    const idNeu = Number(selNeuB);
+    const idDano = Number(selDanoN);
+    if (bajas.some((b) => b.idneumatico_80 === idNeu)) {
+      await showError('Baja', 'Esa cubierta ya está en esta baja');
+      return;
+    }
+    if (!patenteSinCubiertas && !idsNeuEnMaquina.has(idNeu)) {
       await showError(
         'Baja',
         'Esa cubierta no está montada en esta patente. Si otra unidad la prestó, informe a jefatura.'
       );
       return;
     }
+    if (patenteSinCubiertas && !neuOptionsBaja.some((o) => Number(o.value) === idNeu)) {
+      await showError(
+        'Baja',
+        'Esa cubierta no está libre. Si está montada en otra máquina, informe a jefatura.'
+      );
+      return;
+    }
+    const idPos = posicionFijaBaja || Number(selPosB);
+    if (!idPos) {
+      await showError('Baja', 'Indique la posición del plano, P1 a P9');
+      return;
+    }
+    if (bajas.some((b) => b.idposicion_80 === idPos)) {
+      await showError('Baja', 'Esa posición ya está en otra línea de baja');
+      return;
+    }
     setBajas((p) => [
       ...p,
-      { idneumatico_80: Number(selNeuB), iddano_neumatico_80: Number(selDanoN), observacion_80: '' },
+      { idneumatico_80: idNeu, iddano_neumatico_80: idDano, idposicion_80: idPos, observacion_80: '' },
     ]);
+    setFotosBaja((prev) => (prev.some((f) => f.iddano === idDano) ? prev : [...prev, { iddano: idDano, confirmada: false }]));
     setSelNeuB('');
     setSelDanoN('');
+    setSelPosB('');
+  };
+
+  const quitarBaja = (indice: number) => {
+    setBajas((prev) => {
+      const siguiente = prev.filter((_, j) => j !== indice);
+      const quedan = new Set(siguiente.map((b) => b.iddano_neumatico_80));
+      setFotosBaja((fotos) => {
+        fotos.forEach((f) => {
+          if (!quedan.has(f.iddano) && f.previewUrl && f.fotoBlob) URL.revokeObjectURL(f.previewUrl);
+        });
+        return fotos.filter((f) => quedan.has(f.iddano));
+      });
+      return siguiente;
+    });
   };
 
   const abrirActaPdf = async (id: number) => {
@@ -859,7 +1074,13 @@ const TrazabilidadNeumaticoView: React.FC = () => {
           dano_codigo?: string;
           foto_archivo_79?: string | null;
         }>;
-        bajas: Array<{ neumatico_codigo?: string; neumatico_marca?: string; dano_codigo?: string }>;
+        bajas: Array<{
+          neumatico_codigo?: string;
+          neumatico_marca?: string;
+          dano_codigo?: string;
+          posicion_codigo?: string;
+          foto_archivo_81?: string | null;
+        }>;
       }> = await res.json();
       if (!data.success || !data.data) {
         await showError('Acta Excel', data.error || 'No se pudo cargar la intervención');
@@ -933,7 +1154,9 @@ const TrazabilidadNeumaticoView: React.FC = () => {
             ? bajas.map((x) => ({
                 Neumático: x.neumatico_codigo,
                 Marca: x.neumatico_marca,
+                Posición: x.posicion_codigo || '',
                 Daño: x.dano_codigo,
+                Foto: x.foto_archivo_81 ? 'Sí' : 'No',
               }))
             : [{ Neumático: 'Sin líneas' }]
         ),
@@ -1314,7 +1537,7 @@ const TrazabilidadNeumaticoView: React.FC = () => {
                               type="button"
                               className="btn-edit"
                               onClick={() => {
-                                if (x.fotoBlob && !x.fotoGuardada && editingId) void reintentarLinea(x.idposicion_79);
+                                if (x.fotoBlob && !x.fotoGuardada && editingId) void reintentarLinea();
                                 else setCambioFotoPos(x.idposicion_79);
                               }}
                               aria-label={
@@ -1355,19 +1578,26 @@ const TrazabilidadNeumaticoView: React.FC = () => {
                 <span className="tz-detalle-count">{bajas.length} {bajas.length === 1 ? 'línea' : 'líneas'}</span>
               </div>
               <p className="tz-detalle-hint">
-                Solo cubiertas montadas en la patente de la cabecera. Un préstamo en ruta se informa a jefatura; el administrador regulariza la trazabilidad.
+                {patenteSinCubiertas
+                  ? 'Esta patente no tiene cubiertas asignadas. Puede elegir una cubierta libre y la posición P1 a P9. Una cubierta montada en otra máquina se informa a jefatura.'
+                  : 'Use las cubiertas de esta patente. La posición sale del montaje o de la rotación. Un préstamo en ruta se informa a jefatura.'}
+                {' '}Cada tipo de daño lleva una foto. El daño mayor es el de menor orden en el catálogo.
               </p>
-              <div className="tz-detalle-add">
+              <div className="tz-detalle-add tz-detalle-add--baja">
                 <div className="form-group">
                   <label htmlFor="tz-nb">Neumático</label>
                   <SearchableSelect
                     id="tz-nb"
                     value={selNeuB}
-                    onChange={setSelNeuB}
-                    options={neuOptionsEnMaquina}
+                    onChange={(v) => {
+                      setSelNeuB(v);
+                      const fija = v && !patenteSinCubiertas ? posicionDerivadaBaja(Number(v)) : null;
+                      setSelPosB(fija ? String(fija) : '');
+                    }}
+                    options={neuOptionsBaja}
                     placeholder="T261 o TSNAU1..."
-                    emptyMessage={mensajeNeuMaquina}
-                    aria-label="N° Fuego montado en esta patente para baja"
+                    emptyMessage={mensajeNeuBaja}
+                    aria-label="N° Fuego para baja"
                     disabled={!idMaquina}
                   />
                 </div>
@@ -1375,29 +1605,88 @@ const TrazabilidadNeumaticoView: React.FC = () => {
                   <label htmlFor="tz-dano-n">Tipo de daño *</label>
                   <SearchableSelect id="tz-dano-n" value={selDanoN} onChange={setSelDanoN} options={danoNeuOptions} placeholder="Daño..." emptyMessage="Sin tipos de daño" />
                 </div>
+                <div className="form-group">
+                  <label htmlFor="tz-pos-b">Posición *</label>
+                  {posicionFijaBaja ? (
+                    <p id="tz-pos-b" className="tz-pos-fija">{posLabel(posicionFijaBaja)}</p>
+                  ) : (
+                    <SearchableSelect
+                      id="tz-pos-b"
+                      value={selPosB}
+                      onChange={setSelPosB}
+                      options={posOptionsBaja}
+                      placeholder="P1, P4, P9..."
+                      emptyMessage={!idMaquina ? 'Seleccione la patente en la cabecera' : 'No quedan posiciones libres en esta baja'}
+                      disabled={!idMaquina}
+                      aria-label="Posición de la cubierta dada de baja"
+                    />
+                  )}
+                </div>
                 <button type="button" className="btn-primary" onClick={addBaja}>+ Agregar</button>
               </div>
               <div className="table-container">
                 <table className="data-table">
                   <thead>
-                    <tr><th>Neumático</th><th>Marca</th><th>Daño</th><th>Acciones</th></tr>
+                    <tr><th>Neumático</th><th>Marca</th><th>Posición</th><th>Daño</th><th>Acciones</th></tr>
                   </thead>
                   <tbody>
-                    {bajas.length === 0 ? (
-                      <tr><td colSpan={4} className="no-data">Sin líneas de baja</td></tr>
-                    ) : bajas.map((x, i) => (
-                      <tr key={`b-${i}`}>
+                    {bajasVista.length === 0 ? (
+                      <tr><td colSpan={5} className="no-data">Sin líneas de baja</td></tr>
+                    ) : bajasVista.map(({ linea: x, indice }) => (
+                      <tr key={`b-${x.idneumatico_80}-${indice}`}>
                         <td>{neuLabel(x.idneumatico_80)}</td>
                         <td>{neuMarca(x.idneumatico_80)}</td>
+                        <td>{x.idposicion_80 ? posLabel(x.idposicion_80) : 'Sin posición'}</td>
                         <td>{danoNeuLabel(x.iddano_neumatico_80)}</td>
                         <td className="actions">
-                          <button type="button" className="btn-delete" onClick={() => setBajas((p) => p.filter((_, j) => j !== i))} aria-label={`Quitar baja ${neuLabel(x.idneumatico_80)}`}>🚫</button>
+                          <button type="button" className="btn-delete" onClick={() => quitarBaja(indice)} aria-label={`Quitar baja ${neuLabel(x.idneumatico_80)}`}>🚫</button>
                         </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
+              {danosBajaPresentes.map((d, i) => {
+                const foto = fotosBaja.find((f) => f.iddano === d.iddano_neumatico_74);
+                const mayor = i === 0;
+                return (
+                  <div className="tz-foto-box" key={`foto-baja-${d.iddano_neumatico_74}`}>
+                    <label htmlFor={`tz-foto-baja-${d.iddano_neumatico_74}`}>
+                      Foto de {d.codigo_74} *{mayor ? ' · daño mayor de esta baja' : ''}
+                    </label>
+                    <input
+                      id={`tz-foto-baja-${d.iddano_neumatico_74}`}
+                      className="form-input"
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      capture="environment"
+                      onChange={(e) => void prepararFotoBaja(d.iddano_neumatico_74, e.target.files?.[0])}
+                    />
+                    {foto?.previewUrl ? (
+                      <img className="tz-foto-preview" src={foto.previewUrl} alt={`Vista previa del daño ${d.codigo_74}`} />
+                    ) : null}
+                    {foto?.fotoBytes ? <p className="tz-foto-peso">Peso de la foto: {pesoFoto(foto.fotoBytes)}</p> : null}
+                    <label className="tz-foto-confirm">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(foto?.confirmada)}
+                        disabled={!foto?.fotoBlob && !foto?.fotoGuardada}
+                        onChange={(e) =>
+                          setFotosBaja((prev) =>
+                            prev.map((f) => (f.iddano === d.iddano_neumatico_74 ? { ...f, confirmada: e.target.checked } : f))
+                          )
+                        }
+                      />
+                      Confirmo que el daño se ve en la foto
+                    </label>
+                    {foto?.fotoBlob && !foto.fotoGuardada && editingId ? (
+                      <button type="button" className="btn-primary" onClick={() => void reintentarLinea()}>
+                        Reintentar foto de {d.codigo_74}
+                      </button>
+                    ) : null}
+                  </div>
+                );
+              })}
             </section>
           </div>
         </form>

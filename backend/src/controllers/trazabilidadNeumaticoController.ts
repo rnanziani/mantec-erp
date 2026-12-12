@@ -12,6 +12,7 @@ import {
   type FotoGuardada,
 } from '../utils/fotoLlanta.js';
 import { limpiarFotosSinDano } from './fotoLlantaController.js';
+import { limpiarFotosBaja } from './fotoBajaController.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -88,6 +89,13 @@ function errorAlGrabarIntervencion(
       message: extra,
     };
   }
+  if ((e.code === '42703' || e.code === '42P01') && /idposicion_80|tbl_81_foto_baja_dano|foto_(archivo|mini|bytes|tipo|en)_81/i.test(extra)) {
+    return {
+      status: 500,
+      error: 'Falta la posición o la foto de la baja. En DBeaver ejecute database/alter_tbl_80_baja_posicion_foto.sql con Alt+X.',
+      message: extra,
+    };
+  }
   if (e.code === '42703' && /idposicion_79/i.test(extra)) {
     return {
       status: 500,
@@ -155,7 +163,12 @@ type DetallesBody = {
     iddano_llanta_79?: number | null;
     observacion_79?: string | null;
   }>;
-  bajas?: Array<{ idneumatico_80: number; iddano_neumatico_80: number; observacion_80?: string | null }>;
+  bajas?: Array<{
+    idneumatico_80: number;
+    iddano_neumatico_80: number;
+    idposicion_80?: number | null;
+    observacion_80?: string | null;
+  }>;
 };
 
 function validarCabecera(body: {
@@ -192,8 +205,15 @@ function validarDetalles(d: DetallesBody): string | null {
       return 'En rotación el origen y el destino deben ser distintos';
     }
   }
+  const posBaja = (d.bajas || []).map((x) => Number(x.idposicion_80));
   for (const b of d.bajas || []) {
     if (!b.iddano_neumatico_80) return 'En baja debe indicar el tipo de daño';
+    if (!Number.isFinite(Number(b.idposicion_80)) || Number(b.idposicion_80) <= 0) {
+      return 'En baja debe indicar la posición del plano, P1 a P9';
+    }
+  }
+  if (new Set(posBaja).size !== posBaja.length) {
+    return 'La misma posición no se puede repetir en las líneas de baja';
   }
   const posLlanta = (d.llantas || []).map((x) => Number(x.idposicion_79));
   if (posLlanta.some((id) => !Number.isFinite(id) || id <= 0)) {
@@ -205,7 +225,8 @@ function validarDetalles(d: DetallesBody): string | null {
   return null;
 }
 
-type Ocupacion = { neumaticos: number[]; posiciones: number[]; enMaquina: number[] };
+type Ubicacion = { idneu: number; idpos: number | null; idmaq: number };
+type Ocupacion = { neumaticos: number[]; posiciones: number[]; enMaquina: number[]; ubicaciones: Ubicacion[] };
 
 function bloqueaPorCodigo(codigo: string | null | undefined): boolean {
   return !/^TSN/i.test(String(codigo || '').trim());
@@ -304,7 +325,12 @@ async function ocupacionMaquina(
         .map((r) => Number(r.idneu))
     ),
   ];
-  return { neumaticos: [...neumaticos], posiciones: [...posiciones], enMaquina };
+  const ubicaciones = ultimo.rows.map((r) => ({
+    idneu: Number(r.idneu),
+    idpos: r.idpos == null ? null : Number(r.idpos),
+    idmaq: Number(r.idmaq),
+  }));
+  return { neumaticos: [...neumaticos], posiciones: [...posiciones], enMaquina, ubicaciones };
 }
 
 async function idsTrenDelantero(): Promise<Set<number>> {
@@ -351,7 +377,16 @@ async function validarOcupacionMontaje(
   return null;
 }
 
-/** Rotación y baja solo de cubiertas cuyo último evento está en esta máquina, o montadas en esta misma acta. */
+function posicionEnActa(idNeu: number, d: DetallesBody, oc: Ocupacion, idMaquina: number): number | null {
+  const rot = (d.rotaciones || []).find((r) => Number(r.idneumatico_78) === idNeu);
+  if (rot) return Number(rot.idposicion_destino_78) || null;
+  const mon = (d.montajes || []).find((m) => Number(m.idneumatico_77) === idNeu);
+  if (mon) return Number(mon.idposicion_77) || null;
+  const ub = oc.ubicaciones.find((u) => u.idneu === idNeu && u.idmaq === Number(idMaquina));
+  return ub?.idpos ?? null;
+}
+
+/** Rotación solo con cubiertas de esta patente. La baja admite cubiertas libres si la patente no tiene ninguna asignada. */
 async function validarNeumaticosDeLaMaquina(
   idMaquina: number,
   d: DetallesBody,
@@ -368,10 +403,52 @@ async function validarNeumaticosDeLaMaquina(
       return 'En rotación solo puede usar neumáticos montados en la patente de la cabecera. Si otra unidad prestó una cubierta, informe a jefatura para que el administrador regularice la trazabilidad.';
     }
   }
+  const idsBaja = (d.bajas || []).map((b) => Number(b.idneumatico_80));
+  const estados = idsBaja.length
+    ? await pool.query<{ id_neumatico_31: number; estado_33: string | null }>(
+        `SELECT n.id_neumatico_31, e.estado_33
+         FROM tbl_31_neumatico n
+         LEFT JOIN tbl_33_estado_neumatico e ON e.id_estado_33 = n.id_estado_31
+         WHERE n.id_neumatico_31 = ANY($1::int[])`,
+        [idsBaja]
+      )
+    : { rows: [] as Array<{ id_neumatico_31: number; estado_33: string | null }> };
+  const estadoDe = new Map(estados.rows.map((r) => [Number(r.id_neumatico_31), String(r.estado_33 || '').trim().toUpperCase()]));
+  const yaEnActa = new Set<number>();
+  if (excluirActa && Number(excluirActa) > 0) {
+    const prev = await pool.query<{ idneumatico_80: number }>(
+      `SELECT idneumatico_80 FROM tbl_80_d_baja_neumatico WHERE idtrazabilidad_80 = $1`,
+      [excluirActa]
+    );
+    prev.rows.forEach((r) => yaEnActa.add(Number(r.idneumatico_80)));
+  }
+  const posiciones = await pool.query<{ idposicion_73: number }>(
+    `SELECT idposicion_73 FROM tbl_73_posicion_neumatico WHERE activo_73 = true`
+  );
+  const posActivas = new Set(posiciones.rows.map((r) => Number(r.idposicion_73)));
+
   for (const b of d.bajas || []) {
     const idNeu = Number(b.idneumatico_80);
-    if (!enMaquina.has(idNeu)) {
-      return 'En baja solo puede usar neumáticos montados en la patente de la cabecera. Si otra unidad prestó una cubierta, informe a jefatura para que el administrador regularice la trazabilidad.';
+    const idPos = Number(b.idposicion_80);
+    if (!posActivas.has(idPos)) return 'La posición de la baja debe ser una del plano activo, P1 a P9';
+    const enOtra = oc.ubicaciones.some((u) => u.idneu === idNeu && u.idmaq !== Number(idMaquina));
+    if (enOtra) {
+      return 'Esa cubierta está montada en otra máquina. Informe a jefatura para que el administrador regularice la trazabilidad.';
+    }
+    const estado = estadoDe.get(idNeu) || '';
+    if (estado === 'BAJA' && !yaEnActa.has(idNeu)) {
+      return 'Esa cubierta ya está dada de baja';
+    }
+    if (enMaquina.size > 0) {
+      if (!enMaquina.has(idNeu)) {
+        return 'Esta patente tiene cubiertas asignadas. En baja use esas cubiertas. Si otra unidad prestó una, informe a jefatura.';
+      }
+      const esperada = posicionEnActa(idNeu, d, oc, idMaquina);
+      if (esperada && esperada !== idPos) {
+        return 'La posición de la baja debe ser la del último montaje o de la rotación de esta acta';
+      }
+    } else if (estado === 'MONTADO' && !yaEnActa.has(idNeu)) {
+      return 'Esa cubierta figura montada. No se puede dar de baja desde una patente sin cubiertas asignadas.';
     }
   }
   return null;
@@ -437,9 +514,9 @@ async function insertarDetalles(
   }
   for (const x of d.bajas || []) {
     await client.query(
-      `INSERT INTO tbl_80_d_baja_neumatico (idtrazabilidad_80, idneumatico_80, iddano_neumatico_80, observacion_80)
-       VALUES ($1, $2, $3, $4)`,
-      [idMaestro, x.idneumatico_80, x.iddano_neumatico_80, x.observacion_80?.trim() || null]
+      `INSERT INTO tbl_80_d_baja_neumatico (idtrazabilidad_80, idneumatico_80, iddano_neumatico_80, idposicion_80, observacion_80)
+       VALUES ($1, $2, $3, $4, $5)`,
+      [idMaestro, x.idneumatico_80, x.iddano_neumatico_80, x.idposicion_80, x.observacion_80?.trim() || null]
     );
   }
 }
@@ -573,12 +650,19 @@ async function cargarDetalles(id: number) {
   );
   const bajas = await pool.query(
     `SELECT d.*, n.cod_neumatico_31 AS neumatico_codigo, mk.marca_32 AS neumatico_marca,
-            dn.codigo_74 AS dano_codigo, dn.descripcion_74 AS dano_descripcion
+            dn.codigo_74 AS dano_codigo, dn.descripcion_74 AS dano_descripcion, dn.orden_74 AS dano_orden,
+            d.idposicion_80, p.codigo_73 AS posicion_codigo,
+            f.foto_archivo_81, f.foto_mini_81, f.foto_bytes_81
      FROM tbl_80_d_baja_neumatico d
      JOIN tbl_31_neumatico n ON n.id_neumatico_31 = d.idneumatico_80
      LEFT JOIN tbl_32_marca_neumatico mk ON mk.id_marca_32 = n.id_marca_31
      JOIN tbl_74_tipo_dano_neumatico dn ON dn.iddano_neumatico_74 = d.iddano_neumatico_80
-     WHERE d.idtrazabilidad_80 = $1 ORDER BY d.iddetalle_80`,
+     LEFT JOIN tbl_73_posicion_neumatico p ON p.idposicion_73 = d.idposicion_80
+     LEFT JOIN tbl_81_foto_baja_dano f
+       ON f.idtrazabilidad_81 = d.idtrazabilidad_80
+      AND f.iddano_neumatico_81 = d.iddano_neumatico_80
+     WHERE d.idtrazabilidad_80 = $1
+     ORDER BY COALESCE(dn.orden_74, 9999) ASC, d.iddetalle_80 ASC`,
     [id]
   );
   return {
@@ -654,7 +738,7 @@ export const getDisponibilidadMontaje = async (req: Request, res: Response): Pro
   try {
     const idMaquina = Number(req.query.idmaquina);
     if (!idMaquina) {
-      res.json({ success: true, data: { neumaticos: [], posiciones: [], enMaquina: [] } });
+      res.json({ success: true, data: { neumaticos: [], posiciones: [], enMaquina: [], ubicaciones: [] } });
       return;
     }
     const excluir = req.query.excluir ? Number(req.query.excluir) : null;
@@ -898,6 +982,7 @@ export const updateTrazabilidadNeumatico = async (req: Request, res: Response): 
     // No reaplicar estados/historial: eso solo ocurre al crear.
     await client.query('COMMIT');
     await limpiarFotosSinDano(id, body.llantas || []);
+    await limpiarFotosBaja(id, body.bajas || []);
 
     const maestro = await pool.query(`${MAESTRO_SELECT} WHERE m.idtrazabilidad_76 = $1`, [id]);
     res.json({ success: true, data: maestro.rows[0], message: 'Intervención actualizada' });
@@ -1084,8 +1169,24 @@ export const generarActaTrazabilidadPDF = async (req: Request, res: Response): P
     const bajas = (d.bajas as Array<Record<string, unknown>>).map((x) => [
       txt(x.neumatico_codigo),
       txt(x.neumatico_marca),
+      txt(x.posicion_codigo),
       txt(x.dano_codigo),
+      x.foto_archivo_81 ? 'Sí' : 'Pendiente',
     ]);
+    const fotosBaja = [...new Map(
+      (d.bajas as Array<Record<string, unknown>>)
+        .filter((x) => x.foto_mini_81)
+        .map((x) => [Number(x.iddano_neumatico_80), x])
+    ).values()]
+      .map((x) => {
+        const absoluta = rutaAbsolutaFoto(typeof x.foto_mini_81 === 'string' ? x.foto_mini_81 : null);
+        if (!absoluta || !fs.existsSync(absoluta)) return null;
+        return {
+          dano: txt(x.dano_codigo),
+          image: `data:image/jpeg;base64,${fs.readFileSync(absoluta).toString('base64')}`,
+        };
+      })
+      .filter((x): x is { dano: string; image: string } => Boolean(x));
 
     const fonts = {
       Roboto: {
@@ -1142,7 +1243,22 @@ export const generarActaTrazabilidadPDF = async (req: Request, res: Response): P
               },
             ]
           : []),
-        ...sectionTable('4. Baja', ['Neumático', 'Marca', 'Daño'], bajas),
+        ...sectionTable('4. Baja', ['Neumático', 'Marca', 'Posición', 'Daño', 'Foto'], bajas),
+        ...(fotosBaja.length
+          ? [
+              { text: 'Fotos de la baja, una por tipo de daño', style: 'sectionTitle', margin: [0, 8, 0, 4] },
+              {
+                columns: fotosBaja.map((f) => ({
+                  width: 90,
+                  stack: [
+                    { image: f.image, width: 72, margin: [0, 0, 0, 2] },
+                    { text: f.dano, fontSize: 7, alignment: 'center' },
+                  ],
+                })),
+                columnGap: 8,
+              },
+            ]
+          : []),
         {
           text: 'El conductor corresponde a quien conducía en esta intervención, no necesariamente al responsable del daño.',
           style: 'nota',

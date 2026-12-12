@@ -15,6 +15,11 @@ import {
   subirFotoLlanta,
   uploadFotoLlanta,
 } from '../controllers/fotoLlantaController.js';
+import {
+  servirFotoBaja,
+  servirMiniBaja,
+  subirFotoBaja,
+} from '../controllers/fotoBajaController.js';
 
 const router = Router();
 router.get('/', getAllTrazabilidadNeumatico);
@@ -36,6 +41,21 @@ router.post('/:id/llantas/:idPosicion/foto', (req, res, next) => {
     next();
   });
 }, subirFotoLlanta);
+router.get('/:id/bajas/:idDano/foto-mini', servirMiniBaja);
+router.get('/:id/bajas/:idDano/foto', servirFotoBaja);
+router.post('/:id/bajas/:idDano/foto', (req, res, next) => {
+  uploadFotoLlanta.single('foto')(req, res, (err: unknown) => {
+    if (err) {
+      const demasiado = typeof err === 'object' && err !== null && 'code' in err && err.code === 'LIMIT_FILE_SIZE';
+      res.status(400).json({
+        success: false,
+        error: demasiado ? 'La foto supera 600 KB. Redúzcala antes de subirla.' : 'No se pudo recibir la foto',
+      });
+      return;
+    }
+    next();
+  });
+}, subirFotoBaja);
 router.get('/:id', getTrazabilidadNeumaticoById);
 router.post('/', createTrazabilidadNeumatico);
 router.put('/:id', updateTrazabilidadNeumatico);

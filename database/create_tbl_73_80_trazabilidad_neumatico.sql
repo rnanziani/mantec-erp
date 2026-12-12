@@ -158,6 +158,7 @@ CREATE TABLE IF NOT EXISTS public.tbl_80_d_baja_neumatico (
   idtrazabilidad_80 int4 NOT NULL,
   idneumatico_80 int4 NOT NULL,
   iddano_neumatico_80 int4 NOT NULL,
+  idposicion_80 int4 NULL,
   observacion_80 text NULL,
   creado_en timestamptz DEFAULT CURRENT_TIMESTAMP NOT NULL,
   actualizado_en timestamptz DEFAULT CURRENT_TIMESTAMP NOT NULL,
@@ -167,6 +168,24 @@ CREATE TABLE IF NOT EXISTS public.tbl_80_d_baja_neumatico (
 
 CREATE INDEX IF NOT EXISTS idx_tbl_80_maestro ON public.tbl_80_d_baja_neumatico (idtrazabilidad_80);
 CREATE INDEX IF NOT EXISTS idx_tbl_80_neu ON public.tbl_80_d_baja_neumatico (idneumatico_80);
+CREATE INDEX IF NOT EXISTS idx_tbl_80_posicion ON public.tbl_80_d_baja_neumatico (idposicion_80);
+
+CREATE TABLE IF NOT EXISTS public.tbl_81_foto_baja_dano (
+  idfoto_81 serial4 NOT NULL,
+  idtrazabilidad_81 int4 NOT NULL,
+  iddano_neumatico_81 int4 NOT NULL,
+  foto_archivo_81 varchar(180) NULL,
+  foto_mini_81 varchar(180) NULL,
+  foto_bytes_81 int4 NULL,
+  foto_tipo_81 varchar(40) NULL,
+  foto_en_81 timestamptz NULL,
+  creado_en timestamptz DEFAULT CURRENT_TIMESTAMP NOT NULL,
+  actualizado_en timestamptz DEFAULT CURRENT_TIMESTAMP NOT NULL,
+  CONSTRAINT pk_tbl_81_foto_baja PRIMARY KEY (idfoto_81),
+  CONSTRAINT uk_tbl_81_acta_dano UNIQUE (idtrazabilidad_81, iddano_neumatico_81)
+);
+
+CREATE INDEX IF NOT EXISTS idx_tbl_81_acta ON public.tbl_81_foto_baja_dano (idtrazabilidad_81);
 
 DO $$
 BEGIN
