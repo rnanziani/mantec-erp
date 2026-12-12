@@ -94,6 +94,13 @@ const PosicionNeumaticoView: React.FC = () => {
       await showError('Validación', 'Código y descripción son requeridos');
       return;
     }
+    if (form.numero_73 !== '') {
+      const n = Number(form.numero_73);
+      if (!Number.isInteger(n) || n < 1 || n > 9) {
+        await showError('Número del plano', 'Use un número de 1 a 9. El 9 es el neumático de repuesto.');
+        return;
+      }
+    }
     try {
       const res = await apiFetch(editingId ? `${API_URL}/${editingId}` : API_URL, {
         method: editingId ? 'PUT' : 'POST',
@@ -191,16 +198,21 @@ const PosicionNeumaticoView: React.FC = () => {
                 />
               </div>
               <div className="form-group">
-                <label htmlFor="pos-num">Número del plano (1-8)</label>
+                <label htmlFor="pos-num">Número del plano (1-9)</label>
                 <input
                   id="pos-num"
                   type="number"
                   min={1}
-                  max={8}
+                  max={9}
+                  step={1}
                   className="form-input"
                   value={form.numero_73}
                   onChange={(e) => setForm({ ...form, numero_73: e.target.value })}
+                  aria-describedby="pos-num-hint"
                 />
+                <small id="pos-num-hint" className="form-hint">
+                  1 a 8: ejes del bus. 9: repuesto.
+                </small>
               </div>
               <div className="form-group">
                 <label htmlFor="pos-orden">Orden</label>

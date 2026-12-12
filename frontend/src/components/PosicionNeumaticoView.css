@@ -1,6 +1,6 @@
 .posicion-form-row {
   display: grid;
-  grid-template-columns: 1.1fr 2fr 1fr 0.8fr auto;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   align-items: end;
 }
@@ -31,8 +31,21 @@
   cursor: pointer;
 }
 
-@media (max-width: 900px) {
+.posicion-form-row .form-hint {
+  display: block;
+  margin-top: 0.35rem;
+  color: #6b7280;
+  font-size: 0.8rem;
+}
+
+@media (min-width: 768px) {
   .posicion-form-row {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1100px) {
+  .posicion-form-row {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 2fr) minmax(0, 1fr) minmax(0, 0.8fr) auto;
   }
 }
