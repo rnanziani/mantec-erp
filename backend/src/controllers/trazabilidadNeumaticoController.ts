@@ -902,7 +902,8 @@ export const generarActaTrazabilidadPDF = async (req: Request, res: Response): P
           { text: 'Esquema de posiciones', style: 'sectionTitle', margin: [0, 10, 0, 4] },
           {
             image: diagrama,
-            width: 210,
+            // 25% más chico que el tamaño inicial (210 → 158).
+            width: 158,
             alignment: 'center',
             margin: [0, 0, 0, 4],
           },
