@@ -1,8 +1,24 @@
 import { Request, Response } from 'express';
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
 import PdfPrinter from 'pdfmake';
 import { pool } from '../db.js';
 import type { PdfDocumentDefinition } from '../utils/pdfTypes.js';
 import { CAPACIDAD_TREN_DELANTERO, esTrenDelantero } from '../utils/trenNeumatico.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+function loadDiagramaPosicionesDataUrl(): string | null {
+  try {
+    const fullPath = path.join(__dirname, '../../assets/acta-neumaticos', 'diagrama-posiciones.png');
+    const base64 = fs.readFileSync(fullPath).toString('base64');
+    return `data:image/png;base64,${base64}`;
+  } catch {
+    return null;
+  }
+}
 
 const MAESTRO = 'tbl_76_m_trazabilidad_neumatico';
 
@@ -880,6 +896,24 @@ export const generarActaTrazabilidadPDF = async (req: Request, res: Response): P
     };
     const printer = new PdfPrinter(fonts);
     const folio = txt(m.folio_76).replace(/[^\w-]/g, '_');
+    const diagrama = loadDiagramaPosicionesDataUrl();
+    const bloqueDiagrama = diagrama
+      ? [
+          { text: 'Esquema de posiciones', style: 'sectionTitle', margin: [0, 10, 0, 4] },
+          {
+            image: diagrama,
+            width: 210,
+            alignment: 'center',
+            margin: [0, 0, 0, 4],
+          },
+          {
+            text: 'P1–P2 tren delantero · P3–P6 tren central · P7–P8 tren trasero',
+            style: 'nota',
+            alignment: 'center',
+            margin: [0, 0, 0, 6],
+          },
+        ]
+      : [];
     const docDefinition: PdfDocumentDefinition = {
       pageSize: 'LETTER',
       pageMargins: [36, 36, 36, 40],
@@ -887,6 +921,7 @@ export const generarActaTrazabilidadPDF = async (req: Request, res: Response): P
         { text: 'ACTA DE INTERVENCIÓN — TRAZABILIDAD DE NEUMÁTICOS', style: 'title' },
         { text: 'Cabecera', style: 'sectionTitle', margin: [0, 8, 0, 4] },
         cabecera,
+        ...bloqueDiagrama,
         ...sectionTable('1. Montaje (neumático nuevo)', ['Neumático', 'Marca', 'Posición'], montajes),
         ...sectionTable('2. Rotación (usado)', ['Neumático', 'Marca', 'Origen', 'Destino', 'Patrón'], rotaciones),
         ...sectionTable('3. Llanta', ['Llanta', 'Daño'], llantas),
