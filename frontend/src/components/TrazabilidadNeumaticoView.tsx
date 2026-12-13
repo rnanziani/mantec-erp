@@ -460,7 +460,7 @@ const TrazabilidadNeumaticoView: React.FC = () => {
         const est = String(neu?.estado_33 || '')
           .trim()
           .toUpperCase();
-        if (est === 'MONTADO' || est === 'BAJA') return false;
+        if (est === 'USADO' || est === 'BAJA') return false;
         return true;
       }),
     [neuOptions, idsNeuEnCarga, idsNeuOcupados, neumaticos]
@@ -495,7 +495,7 @@ const TrazabilidadNeumaticoView: React.FC = () => {
       const id = Number(o.value);
       if (ya.has(id) || idsNeuEnOtraMaquina.has(id)) return false;
       const est = String(neumaticos.find((n) => n.id_neumatico_31 === id)?.estado_33 || '').trim().toUpperCase();
-      return est !== 'BAJA' && est !== 'MONTADO';
+      return est !== 'BAJA' && est !== 'USADO';
     });
   }, [bajas, patenteSinCubiertas, neuOptionsEnMaquina, neuOptions, idsNeuEnOtraMaquina, neumaticos]);
   const posicionFijaBaja = selNeuB && !patenteSinCubiertas ? posicionDerivadaBaja(Number(selNeuB)) : null;

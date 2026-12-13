@@ -8,8 +8,7 @@ INSERT INTO public.tbl_33_estado_neumatico (estado_33, descripcion_33, activo_33
 SELECT v.estado, v.descripcion, true, v.orden, v.color
 FROM (VALUES
   ('NUEVO', 'Neumatico nuevo en bodega / sin montar', 10, '#2e7d32'),
-  ('MONTADO', 'Montado en maquina', 20, '#ef6c00'),
-  ('EN_BODEGA', 'En bodega (usado o desmontado)', 30, '#1565c0'),
+  ('USADO', 'Usado: ya se montó en una máquina', 20, '#ef6c00'),
   ('BAJA', 'Dado de baja', 40, '#c62828')
 ) AS v(estado, descripcion, orden, color)
 WHERE NOT EXISTS (

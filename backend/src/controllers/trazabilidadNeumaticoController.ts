@@ -306,7 +306,7 @@ async function ocupacionMaquina(
     `SELECT n.id_neumatico_31
        FROM tbl_31_neumatico n
        JOIN tbl_33_estado_neumatico e ON e.id_estado_33 = n.id_estado_31
-      WHERE UPPER(TRIM(e.estado_33)) IN ('MONTADO', 'BAJA')
+      WHERE UPPER(TRIM(e.estado_33)) IN ('USADO', 'BAJA')
         AND UPPER(BTRIM(n.cod_neumatico_31)) NOT LIKE 'TSN%'`
   );
   const neumaticos = new Set<number>([
@@ -447,7 +447,7 @@ async function validarNeumaticosDeLaMaquina(
       if (esperada && esperada !== idPos) {
         return 'La posición de la baja debe ser la del último montaje o de la rotación de esta acta';
       }
-    } else if (estado === 'MONTADO' && !yaEnActa.has(idNeu)) {
+    } else if (estado === 'USADO' && !yaEnActa.has(idNeu)) {
       return 'Esa cubierta figura montada. No se puede dar de baja desde una patente sin cubiertas asignadas.';
     }
   }
@@ -534,7 +534,7 @@ async function aplicarEfectos(
   },
   d: DetallesBody
 ): Promise<void> {
-  const idMontado = await idEstado(client, 'MONTADO');
+  const idUsado = await idEstado(client, 'USADO');
   const idBaja = await idEstado(client, 'BAJA');
   const fechaMov = cab.fecha_76
     ? `${cab.fecha_76} ${cab.hora_76 || '00:00:00'}`
@@ -582,21 +582,21 @@ async function aplicarEfectos(
   };
 
   for (const x of d.montajes || []) {
-    if (idMontado) {
+    if (idUsado) {
       await client.query(
         `UPDATE tbl_31_neumatico SET id_estado_31 = $1
           WHERE id_neumatico_31 = $2 AND UPPER(BTRIM(cod_neumatico_31)) NOT LIKE 'TSN%'`,
-        [idMontado, x.idneumatico_77]
+        [idUsado, x.idneumatico_77]
       );
     }
     await registrar(x.idneumatico_77, 'Montaje (trazabilidad)');
   }
   for (const x of d.rotaciones || []) {
-    if (idMontado) {
+    if (idUsado) {
       await client.query(
         `UPDATE tbl_31_neumatico SET id_estado_31 = $1
           WHERE id_neumatico_31 = $2 AND UPPER(BTRIM(cod_neumatico_31)) NOT LIKE 'TSN%'`,
-        [idMontado, x.idneumatico_78]
+        [idUsado, x.idneumatico_78]
       );
     }
     await registrar(x.idneumatico_78, 'Rotación (trazabilidad)');
