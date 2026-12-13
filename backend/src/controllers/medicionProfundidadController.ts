@@ -29,6 +29,8 @@ const SELECT_BASE = `
     m.surco4_102,
     m.surco5_102,
     m.promedio_102,
+    m.profundidad_estandar_102,
+    m.vida_util_pct_102,
     m.creado_en,
     m.actualizado_en,
     mq.numinterno_11 AS maquina_numinterno,
@@ -70,6 +72,11 @@ function numOrNull(v: unknown): number | null {
   if (v === null || v === undefined || v === '') return null;
   const n = Number(v);
   return Number.isFinite(n) ? n : NaN;
+}
+
+function promedioSurcos(cantidad: number, surcos: Array<number | null>): number {
+  const suma = surcos.slice(0, cantidad).reduce<number>((acc, valor) => acc + Number(valor), 0);
+  return Math.round((suma / cantidad) * 10) / 10;
 }
 
 function validarSurcos(cantidad: number, s: Array<number | null>): string | null {
@@ -363,6 +370,21 @@ export const createMedicionProfundidad = async (req: Request, res: Response): Pr
       return;
     }
 
+    const ref = await pool.query<{ profundidad_nueva_31: string | number }>(
+      `SELECT profundidad_nueva_31 FROM tbl_31_neumatico WHERE id_neumatico_31 = $1`,
+      [neu.id]
+    );
+    const estandar = Number(ref.rows[0]?.profundidad_nueva_31);
+    if (!Number.isFinite(estandar) || estandar <= 0) {
+      res.status(400).json({
+        success: false,
+        error: 'El neumático no tiene profundidad estándar para calcular la vida útil',
+      });
+      return;
+    }
+    const promedio = promedioSurcos(cantidad, surcos);
+    const vidaUtil = Math.round((promedio / estandar) * 1000) / 10;
+
     const payload =
       body.payload_bluetooth_102 === undefined || body.payload_bluetooth_102 === null
         ? null
@@ -381,12 +403,13 @@ export const createMedicionProfundidad = async (req: Request, res: Response): Pr
          cod_neumatico_leido_102, payload_bluetooth_102,
          idconductor_102, idtecnico_102, fecha_102, hora_102,
          origen_102, cantidad_surcos_102,
-         surco1_102, surco2_102, surco3_102, surco4_102, surco5_102
+         surco1_102, surco2_102, surco3_102, surco4_102, surco5_102,
+         profundidad_estandar_102, vida_util_pct_102
        ) VALUES (
          $1,$2,$3,$4,$5,$6::jsonb,$7,$8,
          COALESCE($9::date, CURRENT_DATE),
          COALESCE($10::time, CURRENT_TIME),
-         $11,$12,$13,$14,$15,$16,$17
+         $11,$12,$13,$14,$15,$16,$17,$18,$19
        )
        RETURNING idmedicion_102`,
       [
@@ -407,6 +430,8 @@ export const createMedicionProfundidad = async (req: Request, res: Response): Pr
         surcos[2],
         surcos[3],
         surcos[4],
+        estandar,
+        vidaUtil,
       ]
     );
 

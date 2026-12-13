@@ -61,15 +61,21 @@ type HistRow = {
   semaforo?: SemaforoInfo | null;
 };
 
-function textoVidaUtil(medicion: unknown, estandar: unknown): { estandar: string; vidaUtil: string } {
+function textoVidaUtil(
+  medicion: unknown,
+  estandar: unknown,
+  porcentajeGuardado?: unknown
+): { estandar: string; vidaUtil: string } {
   const mm = Number(medicion);
   const base = Number(estandar);
   if (!Number.isFinite(mm) || !Number.isFinite(base) || base <= 0) {
     return { estandar: '—', vidaUtil: '—' };
   }
+  const guardado = Number(porcentajeGuardado);
+  const porcentaje = Number.isFinite(guardado) ? guardado : (mm / base) * 100;
   return {
     estandar: `${base.toFixed(1)} MM`,
-    vidaUtil: `${((mm / base) * 100).toFixed(1)} %`,
+    vidaUtil: `${porcentaje.toFixed(1)} %`,
   };
 }
 
@@ -317,7 +323,11 @@ const InspeccionNeumaticoView: React.FC = () => {
 
       if (jp.success && Array.isArray(jp.data)) {
         for (const r of jp.data) {
-          const vida = textoVidaUtil(r.promedio_102, r.profundidad_nueva_31);
+          const vida = textoVidaUtil(
+            r.promedio_102,
+            r.profundidad_estandar_102 ?? r.profundidad_nueva_31,
+            r.vida_util_pct_102
+          );
           rows.push({
             tipo: 'profundidad',
             id: Number(r.idmedicion_102),

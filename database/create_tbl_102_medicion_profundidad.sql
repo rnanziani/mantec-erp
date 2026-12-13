@@ -30,6 +30,8 @@ CREATE TABLE IF NOT EXISTS public.tbl_102_medicion_profundidad (
       ELSE NULL
     END
   ) STORED,
+  profundidad_estandar_102 numeric(5, 1) NOT NULL,
+  vida_util_pct_102 numeric(6, 1) NOT NULL,
   creado_en timestamptz DEFAULT CURRENT_TIMESTAMP NOT NULL,
   actualizado_en timestamptz DEFAULT CURRENT_TIMESTAMP NOT NULL,
   CONSTRAINT pk_tbl_102_medicion PRIMARY KEY (idmedicion_102),
@@ -41,6 +43,8 @@ CREATE TABLE IF NOT EXISTS public.tbl_102_medicion_profundidad (
   CONSTRAINT chk_tbl_102_surco3_pos CHECK (surco3_102 IS NULL OR surco3_102 >= 0),
   CONSTRAINT chk_tbl_102_surco4_pos CHECK (surco4_102 IS NULL OR surco4_102 >= 0),
   CONSTRAINT chk_tbl_102_surco5_pos CHECK (surco5_102 IS NULL OR surco5_102 >= 0),
+  CONSTRAINT chk_tbl_102_profundidad_estandar CHECK (profundidad_estandar_102 > 0 AND profundidad_estandar_102 <= 40),
+  CONSTRAINT chk_tbl_102_vida_util_pct CHECK (vida_util_pct_102 >= 0),
   CONSTRAINT chk_tbl_102_surcos_segun_cantidad CHECK (
     (
       cantidad_surcos_102 = 3
@@ -103,6 +107,10 @@ COMMENT ON COLUMN public.tbl_102_medicion_profundidad.surco5_102 IS
   'Profundidad surco 5 (mm). NULL si cantidad_surcos_102 IN (3, 4).';
 COMMENT ON COLUMN public.tbl_102_medicion_profundidad.promedio_102 IS
   'Promedio solo de los surcos usados segun cantidad_surcos_102.';
+COMMENT ON COLUMN public.tbl_102_medicion_profundidad.profundidad_estandar_102 IS
+  'Profundidad de nuevo (mm) del neumatico al momento de la lectura.';
+COMMENT ON COLUMN public.tbl_102_medicion_profundidad.vida_util_pct_102 IS
+  'Porcentaje de vida util grabado: promedio_102 / profundidad_estandar_102 * 100.';
 
 CREATE INDEX IF NOT EXISTS idx_tbl_102_maquina
   ON public.tbl_102_medicion_profundidad (idmaquina_102);
