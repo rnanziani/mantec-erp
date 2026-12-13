@@ -4,10 +4,16 @@ import { Tecnico, CreateTecnicoDTO, UpdateTecnicoDTO } from '../types.js';
 import { validateRut, formatRut } from '../utils/rutValidator.js';
 
 /**
- * Obtener todos los técnicos con JOIN a cargos
+ * Obtener técnicos con JOIN a cargos.
+ * Query: ?activo=1 o ?activo=true → solo estado_21 = true (combos operativos).
+ * Sin ese parámetro el mantenedor sigue viendo activos e inactivos.
  */
 export const getAllTecnicos = async (req: Request, res: Response): Promise<void> => {
     try {
+        const soloActivos =
+            String(req.query.activo || '') === '1' ||
+            String(req.query.activo || '').toLowerCase() === 'true';
+
         const query = `
       SELECT 
         t.id_tecnico_21,
@@ -20,6 +26,7 @@ export const getAllTecnicos = async (req: Request, res: Response): Promise<void>
         c.cargo_14 as nombre_cargo
       FROM tbl_21_tecnico t
       LEFT JOIN tbl_14_cargo c ON t.id_cargo_21 = c.idcargo_14
+      ${soloActivos ? 'WHERE t.estado_21 = true' : ''}
       ORDER BY t.a_paterno_21 ASC, t.a_materno_21 ASC, t.nombres_21 ASC
     `;
 

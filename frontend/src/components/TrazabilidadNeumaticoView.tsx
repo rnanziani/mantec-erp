@@ -110,6 +110,7 @@ const TrazabilidadNeumaticoView: React.FC = () => {
   >([]);
   const [trabajadores, setTrabajadores] = useState<Array<{ idtrabajador_06: number; nombre_06: string; apaterno_06?: string; amaterno_06?: string; ruttrabajador_06?: string }>>([]);
   const [tecnicos, setTecnicos] = useState<Array<{ id_tecnico_21: number; nombres_21: string; a_paterno_21?: string; a_materno_21?: string }>>([]);
+  const [tecnicoEdicion, setTecnicoEdicion] = useState<{ id: string; nombre: string } | null>(null);
   const [neumaticos, setNeumaticos] = useState<Array<{
     id_neumatico_31: number;
     cod_neumatico_31: string;
@@ -209,7 +210,7 @@ const TrazabilidadNeumaticoView: React.FC = () => {
         apiUrl('/maquinas?activo=1'),
         apiUrl('/trazabilidad-neumatico/maquinas-cubiertas'),
         apiUrl('/trabajadores'),
-        apiUrl('/tecnicos'),
+        apiUrl('/tecnicos?activo=1'),
         apiUrl('/neumaticos'),
         apiUrl('/posiciones-neumatico?activo=true'),
         apiUrl('/patrones-rotacion'),
@@ -383,14 +384,19 @@ const TrazabilidadNeumaticoView: React.FC = () => {
       setSelPosL('');
     }
   };
-  const tecnicoOptions = useMemo(
-    () =>
-      tecnicos.map((t) => ({
-        value: String(t.id_tecnico_21),
-        label: `${t.nombres_21} ${t.a_paterno_21 || ''} ${t.a_materno_21 || ''}`.replace(/\s+/g, ' ').trim(),
-      })),
-    [tecnicos]
-  );
+  const tecnicoOptions = useMemo(() => {
+    const opciones = tecnicos.map((t) => ({
+      value: String(t.id_tecnico_21),
+      label: `${t.nombres_21} ${t.a_paterno_21 || ''} ${t.a_materno_21 || ''}`.replace(/\s+/g, ' ').trim(),
+    }));
+    if (tecnicoEdicion?.nombre && !opciones.some((opcion) => opcion.value === tecnicoEdicion.id)) {
+      opciones.unshift({
+        value: tecnicoEdicion.id,
+        label: `${tecnicoEdicion.nombre} (inactivo)`,
+      });
+    }
+    return opciones;
+  }, [tecnicos, tecnicoEdicion]);
   const conductorOptions = useMemo(
     () =>
       trabajadores.map((t) => {
@@ -576,6 +582,7 @@ const TrazabilidadNeumaticoView: React.FC = () => {
     setIdMaquina('');
     setIdConductor('');
     setIdTecnico('');
+    setTecnicoEdicion(null);
     setKm('0');
     setFecha(new Date().toISOString().slice(0, 10));
     setHora(new Date().toTimeString().slice(0, 5));
@@ -635,6 +642,10 @@ const TrazabilidadNeumaticoView: React.FC = () => {
     setIdMaquina(String(maestro.idmaquina_76));
     setIdConductor(String(maestro.idconductor_76));
     setIdTecnico(String(maestro.idtecnico_76));
+    setTecnicoEdicion({
+      id: String(maestro.idtecnico_76),
+      nombre: maestro.tecnico_nombre || '',
+    });
     setKm(formatEnteroKm(maestro.km_maquina_76));
     setFecha(String(maestro.fecha_76).slice(0, 10));
     setHora(String(maestro.hora_76 || '').slice(0, 5));
