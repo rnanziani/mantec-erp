@@ -33,6 +33,9 @@ backend/uploads/
 backend/.env
 frontend/.env
 
+# JDK portátil usado solo para compilar el APK
+.tools/
+
 # IDE and Editor files
 .vscode/
 .idea/

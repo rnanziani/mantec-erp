@@ -3,5 +3,8 @@ include ':capacitor-android'
 project(':capacitor-android').projectDir = new File('../node_modules/@capacitor/android/capacitor')
 
 
+include ':capacitor-camera'
+project(':capacitor-camera').projectDir = new File('../node_modules/@capacitor/camera/android')
+
 include ':mantec-capacitor-bluetooth-spp'
 project(':mantec-capacitor-bluetooth-spp').projectDir = new File('../../packages/capacitor-bluetooth-spp/android')

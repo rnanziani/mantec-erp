@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@capacitor/android": "^9.1.0",
+    "@capacitor/camera": "^9.0.1",
     "@capacitor/cli": "^9.1.0",
     "@capacitor/core": "^9.1.0",
     "@mantec/capacitor-bluetooth-spp": "file:../packages/capacitor-bluetooth-spp",

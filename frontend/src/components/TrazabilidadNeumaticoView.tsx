@@ -9,6 +9,7 @@ import { formatEnteroKm, parseEnteroKm } from '../utils/formatKm';
 import { showConfirm, showDeleteConfirm, showError, showSuccess } from '../utils/swal';
 import { apiFetch, apiUrl, openAuthenticatedBlob } from '../lib/apiClient';
 import { reducirFotoLlanta } from '../lib/fotoLlanta';
+import { esAppTelefono, tomarFotoTerreno } from '../lib/fotoCamara';
 import { etiquetaNeumatico } from '../utils/neumaticoEtiqueta';
 import { CAPACIDAD_TREN_DELANTERO, esTrenDelantero } from '../utils/trenNeumatico';
 import {
@@ -42,6 +43,49 @@ interface ApiResponse<T = unknown> {
   error?: string;
   message?: string;
 }
+
+const ControlFoto: React.FC<{
+  id: string;
+  texto: string;
+  onArchivo: (archivo: File) => void;
+}> = ({ id, texto, onArchivo }) => {
+  if (!esAppTelefono()) {
+    return (
+      <input
+        id={id}
+        className="form-input"
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        capture="environment"
+        onChange={(e) => {
+          const archivo = e.target.files?.[0];
+          if (archivo) onArchivo(archivo);
+          e.target.value = '';
+        }}
+      />
+    );
+  }
+
+  return (
+    <button
+      id={id}
+      type="button"
+      className="btn-primary tz-foto-camara"
+      onClick={() => {
+        void (async () => {
+          try {
+            const archivo = await tomarFotoTerreno();
+            if (archivo) onArchivo(archivo);
+          } catch (err) {
+            await showError('Cámara', err instanceof Error ? err.message : 'No se pudo abrir la cámara');
+          }
+        })();
+      }}
+    >
+      {texto}
+    </button>
+  );
+};
 
 const formatApiError = (data: ApiResponse, fallback: string): string => {
   const parts = [data.error, data.message].filter((p): p is string => Boolean(p && String(p).trim()));
@@ -1597,14 +1641,7 @@ const TrazabilidadNeumaticoView: React.FC = () => {
               {selDanoL ? (
                 <div className="tz-foto-box">
                   <label htmlFor="tz-foto-l">Foto del daño *</label>
-                  <input
-                    id="tz-foto-l"
-                    className="form-input"
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    capture="environment"
-                    onChange={(e) => void prepararFoto(e.target.files?.[0])}
-                  />
+                  <ControlFoto id="tz-foto-l" texto="Tomar foto" onArchivo={(archivo) => void prepararFoto(archivo)} />
                   {previewBorrador ? (
                     <img className="tz-foto-preview" src={previewBorrador} alt="Vista previa de la llanta dañada" />
                   ) : null}
@@ -1684,13 +1721,10 @@ const TrazabilidadNeumaticoView: React.FC = () => {
               {cambioFotoPos ? (
                 <div className="tz-foto-box">
                   <label htmlFor="tz-foto-cambio">Nueva foto para {posLabel(cambioFotoPos)}</label>
-                  <input
+                  <ControlFoto
                     id="tz-foto-cambio"
-                    className="form-input"
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    capture="environment"
-                    onChange={(e) => void prepararFoto(e.target.files?.[0], cambioFotoPos)}
+                    texto="Tomar foto"
+                    onArchivo={(archivo) => void prepararFoto(archivo, cambioFotoPos)}
                   />
                 </div>
               ) : null}
@@ -1778,13 +1812,10 @@ const TrazabilidadNeumaticoView: React.FC = () => {
                     <label htmlFor={`tz-foto-baja-${d.iddano_neumatico_74}`}>
                       Foto de {d.codigo_74} *{mayor ? ' · daño mayor de esta baja' : ''}
                     </label>
-                    <input
+                    <ControlFoto
                       id={`tz-foto-baja-${d.iddano_neumatico_74}`}
-                      className="form-input"
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp"
-                      capture="environment"
-                      onChange={(e) => void prepararFotoBaja(d.iddano_neumatico_74, e.target.files?.[0])}
+                      texto="Tomar foto"
+                      onArchivo={(archivo) => void prepararFotoBaja(d.iddano_neumatico_74, archivo)}
                     />
                     {foto?.previewUrl ? (
                       <img className="tz-foto-preview" src={foto.previewUrl} alt={`Vista previa del daño ${d.codigo_74}`} />

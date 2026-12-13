@@ -274,6 +274,11 @@
   margin: 0 0 8px;
 }
 
+.tz-foto-camara {
+  width: 100%;
+  min-height: 44px;
+}
+
 .tz-foto-preview {
   width: 100%;
   max-width: 280px;
