@@ -34,6 +34,7 @@ const SELECT_BASE = `
     mq.numinterno_11 AS maquina_numinterno,
     mq.ppu_11 AS maquina_ppu,
     n.cod_neumatico_31,
+    n.profundidad_nueva_31,
     p.codigo_73 AS posicion_codigo,
     CONCAT(t.nombre_06, ' ', COALESCE(t.apaterno_06, ''), ' ', COALESCE(t.amaterno_06, '')) AS conductor_nombre,
     CONCAT(tec.nombres_21, ' ', COALESCE(tec.a_paterno_21, ''), ' ', COALESCE(tec.a_materno_21, '')) AS tecnico_nombre

@@ -56,8 +56,22 @@ type HistRow = {
   codigo: string;
   origen: string;
   valor: string;
+  estandar: string;
+  vidaUtil: string;
   semaforo?: SemaforoInfo | null;
 };
+
+function textoVidaUtil(medicion: unknown, estandar: unknown): { estandar: string; vidaUtil: string } {
+  const mm = Number(medicion);
+  const base = Number(estandar);
+  if (!Number.isFinite(mm) || !Number.isFinite(base) || base <= 0) {
+    return { estandar: '—', vidaUtil: '—' };
+  }
+  return {
+    estandar: `${base.toFixed(1)} MM`,
+    vidaUtil: `${((mm / base) * 100).toFixed(1)} %`,
+  };
+}
 
 function pillClass(color?: string): string {
   const c = (color || '').toLowerCase();
@@ -303,6 +317,7 @@ const InspeccionNeumaticoView: React.FC = () => {
 
       if (jp.success && Array.isArray(jp.data)) {
         for (const r of jp.data) {
+          const vida = textoVidaUtil(r.promedio_102, r.profundidad_nueva_31);
           rows.push({
             tipo: 'profundidad',
             id: Number(r.idmedicion_102),
@@ -313,6 +328,8 @@ const InspeccionNeumaticoView: React.FC = () => {
             codigo: String(r.cod_neumatico_31 || r.cod_neumatico_leido_102 || '').toUpperCase(),
             origen: String(r.origen_102 || '').toUpperCase(),
             valor: `${r.promedio_102} MM`,
+            estandar: vida.estandar,
+            vidaUtil: vida.vidaUtil,
             semaforo: (r.semaforo as SemaforoInfo) || null,
           });
         }
@@ -329,6 +346,8 @@ const InspeccionNeumaticoView: React.FC = () => {
             codigo: String(r.cod_neumatico_31 || r.cod_neumatico_leido_103 || '').toUpperCase(),
             origen: String(r.origen_103 || '').toUpperCase(),
             valor: `${r.presion_103} PSI`,
+            estandar: '—',
+            vidaUtil: '—',
             semaforo: (r.semaforo as SemaforoInfo) || null,
           });
         }
@@ -965,13 +984,15 @@ const InspeccionNeumaticoView: React.FC = () => {
                 <th>Código</th>
                 <th>Origen</th>
                 <th>Valor</th>
+                <th>Estándar</th>
+                <th>Vida útil</th>
                 <th>Semáforo</th>
               </tr>
             </thead>
             <tbody>
               {historial.length === 0 ? (
                 <tr>
-                  <td colSpan={9}>Sin mediciones aún</td>
+                  <td colSpan={11}>Sin mediciones aún</td>
                 </tr>
               ) : (
                 historial.map((h) => (
@@ -991,6 +1012,8 @@ const InspeccionNeumaticoView: React.FC = () => {
                     <td>{h.codigo}</td>
                     <td>{h.origen}</td>
                     <td className="inspeccion-historial-valor">{h.valor}</td>
+                    <td className="inspeccion-historial-valor">{h.estandar}</td>
+                    <td className="inspeccion-historial-valor">{h.vidaUtil}</td>
                     <td>
                       {h.semaforo ? (
                         <span className={`inspeccion-semaforo-pill ${pillClass(h.semaforo.color)}`}>
