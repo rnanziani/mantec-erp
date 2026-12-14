@@ -2512,6 +2512,8 @@ export interface ExpedienteRepuesto {
   maquina_instalacion_numinterno?: string;
   maquina_instalacion_ppu?: string;
   dias_en_proveedor?: number | null;
+  cantidad_instalada_108?: number;
+  cantidad_disponible_108?: number | null;
 }
 
 export interface HistorialExpedienteRepuesto {

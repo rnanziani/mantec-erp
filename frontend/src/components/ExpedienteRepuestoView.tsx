@@ -24,7 +24,7 @@ const ESTADOS: { value: Estado; label: string }[] = [
 const SIGUIENTE: Record<Estado, Estado | null> = {
   MAQUINA_A_BODEGA: 'BODEGA_A_PROVEEDOR',
   BODEGA_A_PROVEEDOR: 'PROVEEDOR_A_BODEGA',
-  PROVEEDOR_A_BODEGA: 'BODEGA_A_MAQUINA',
+  PROVEEDOR_A_BODEGA: null,
   BODEGA_A_MAQUINA: null,
 };
 
@@ -62,6 +62,18 @@ interface Expediente {
   repuesto_nombre?: string;
   proveedor_nombre?: string;
   dias_en_proveedor?: number | null;
+  cantidad_instalada_108?: number;
+  cantidad_disponible_108?: number | null;
+}
+
+interface Instalacion {
+  idinstalacion_108: number;
+  fecha_108: string;
+  cantidad_108: number;
+  maquina_numinterno?: string;
+  maquina_ppu?: string;
+  tecnico_nombre?: string;
+  observacion_108?: string | null;
 }
 
 interface Historial {
@@ -176,6 +188,13 @@ const ExpedienteRepuestoView: React.FC = () => {
   const [obsInst, setObsInst] = useState('');
   const [origenAlta, setOrigenAlta] = useState<'CICLO' | 'STOCK_PREVIO'>('CICLO');
   const [instalarAhora, setInstalarAhora] = useState(false);
+  const [disponible, setDisponible] = useState(0);
+  const [instalaciones, setInstalaciones] = useState<Instalacion[]>([]);
+  const [instFecha, setInstFecha] = useState(hoyISO());
+  const [instTec, setInstTec] = useState('');
+  const [instMaq, setInstMaq] = useState('');
+  const [instCant, setInstCant] = useState('1');
+  const [instObs, setInstObs] = useState('');
   const [showFicha, setShowFicha] = useState(false);
   const cerrarFicha = React.useCallback(() => setShowFicha(false), []);
 
@@ -311,10 +330,17 @@ const ExpedienteRepuestoView: React.FC = () => {
     setObsInst('');
     setOrigenAlta('CICLO');
     setInstalarAhora(false);
+    setDisponible(0);
+    setInstalaciones([]);
+    setInstFecha(hoyISO());
+    setInstTec('');
+    setInstMaq('');
+    setInstCant('1');
+    setInstObs('');
     setShowForm(false);
   };
 
-  const fillForm = (e: Expediente, hist: Historial[] = []) => {
+  const fillForm = (e: Expediente, hist: Historial[] = [], inst: Instalacion[] = []) => {
     setEditingId(e.idexpediente_86);
     setHistorial(hist);
     setIdMaquina(String(e.idmaquina_86));
@@ -341,18 +367,29 @@ const ExpedienteRepuestoView: React.FC = () => {
     setMotivo(e.motivo_86 || '');
     setObsInst(e.observacion_instalacion_86 || '');
     setOrigenAlta(e.origen_alta_86 === 'STOCK_PREVIO' ? 'STOCK_PREVIO' : 'CICLO');
+    setDisponible(
+      e.estado_86 === 'PROVEEDOR_A_BODEGA'
+        ? Number(e.cantidad_disponible_108 ?? e.cantidad_86 ?? 0)
+        : 0
+    );
+    setInstalaciones(inst);
+    setInstFecha(hoyISO());
+    setInstTec('');
+    setInstMaq('');
+    setInstCant('1');
+    setInstObs('');
     setShowForm(true);
   };
 
   const startEdit = async (id: number) => {
     try {
       const res = await apiFetch(`${API_URL}/${id}`);
-      const data: ApiResponse<{ expediente: Expediente; historial: Historial[] }> = await res.json();
+      const data: ApiResponse<{ expediente: Expediente; historial: Historial[]; instalaciones?: Instalacion[] }> = await res.json();
       if (!data.success || !data.data) {
         await showError('Error', data.error || 'No se pudo cargar');
         return;
       }
-      fillForm(data.data.expediente, data.data.historial);
+      fillForm(data.data.expediente, data.data.historial, data.data.instalaciones || []);
     } catch {
       await showError('Error', 'Error de conexión');
     }
@@ -396,9 +433,7 @@ const ExpedienteRepuestoView: React.FC = () => {
       return;
     }
     const payload: Record<string, unknown> = {
-      estado_86: !editingId && esStock
-        ? (instala && !guardarEnBodega ? 'BODEGA_A_MAQUINA' : 'PROVEEDOR_A_BODEGA')
-        : estado,
+      estado_86: !editingId && esStock ? 'PROVEEDOR_A_BODEGA' : estado,
       origen_alta_86: origenAlta,
       idmaquina_86: Number(idMaquina),
       idtecnico_86: Number(idTecnico),
@@ -449,6 +484,42 @@ const ExpedienteRepuestoView: React.FC = () => {
     }
     } finally {
       enviandoRef.current = false;
+    }
+  };
+
+  const handleInstalar = async () => {
+    if (!editingId) return;
+    const qty = Number(instCant);
+    if (!instMaq || !instTec || !instFecha) {
+      await showError('Validación', 'Indique máquina, técnico y fecha de la instalación');
+      return;
+    }
+    if (!Number.isInteger(qty) || qty < 1 || qty > disponible) {
+      await showError('Validación', `La cantidad debe ser un entero entre 1 y ${disponible}`);
+      return;
+    }
+    try {
+      const res = await apiFetch(`${API_URL}/${editingId}/instalaciones`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          idmaquina_108: Number(instMaq),
+          idtecnico_108: Number(instTec),
+          fecha_108: instFecha,
+          cantidad_108: qty,
+          observacion_108: instObs.trim() || null,
+        }),
+      });
+      const data: ApiResponse = await res.json();
+      if (!data.success) {
+        await showError('Error', data.error || 'No se pudo instalar');
+        return;
+      }
+      await showSuccess('Listo', 'Instalación registrada');
+      await startEdit(editingId);
+      fetchAll();
+    } catch {
+      await showError('Error', 'Error de conexión');
     }
   };
 
@@ -561,8 +632,8 @@ const ExpedienteRepuestoView: React.FC = () => {
           </h3>
           <p style={{ marginTop: 0, color: '#6b7280', fontSize: 14 }}>
             {esStock
-              ? 'Es otro juego, no el dañado que acaba de entrar. Queda disponible en bodega hasta que lo instalen. Si ya se montó, marque la casilla de instalación.'
-              : 'Un viaje = una fila. Las fechas ya grabadas no se pisan. Un daño nuevo después de instalar es otro expediente.'}
+              ? 'Es otro juego. Queda disponible en bodega. Si ya se montó, marque la casilla y elija la máquina, aunque no sea la de referencia.'
+              : 'La reparación termina cuando el repuesto queda disponible. Instalarlo es otro paso y puede ser en otra máquina, incluso el mismo día.'}
           </p>
           {expedienteCerrado && (
             <div
@@ -592,7 +663,6 @@ const ExpedienteRepuestoView: React.FC = () => {
                   onChange={(e) => {
                     const next = e.target.value as Estado;
                     setEstado(next);
-                    if (next !== 'MAQUINA_A_BODEGA' && !idMaquinaInst) setIdMaquinaInst(idMaquina);
                   }}
                 >
                   {opcionesEstado.map((e) => (
@@ -608,10 +678,7 @@ const ExpedienteRepuestoView: React.FC = () => {
                 <SearchableSelect
                   id="exp-maq"
                   value={idMaquina}
-                  onChange={(v) => {
-                    setIdMaquina(v);
-                    if ((!esStock || instalarAhora) && !idMaquinaInst) setIdMaquinaInst(v);
-                  }}
+                  onChange={(v) => setIdMaquina(v)}
                   options={maquinaOptions}
                   placeholder="Buscar máquina..."
                   required
@@ -776,7 +843,6 @@ const ExpedienteRepuestoView: React.FC = () => {
                       setInstalarAhora(on);
                       if (on) {
                         if (!idTecnicoInst) setIdTecnicoInst(idTecnico);
-                        if (!idMaquinaInst) setIdMaquinaInst(idMaquina);
                       } else {
                         setFechaInstalacion('');
                         setIdTecnicoInst('');
@@ -789,8 +855,84 @@ const ExpedienteRepuestoView: React.FC = () => {
                   Ya se instaló en una máquina
                 </label>
                 <small className="form-help-text" id="exp-instalar-ahora-help">
-                  Si no, el juego queda disponible en bodega. La instalación se registra después, avanzando a Bodega → Máquina.
+                  Monta todas las unidades de esta alta. Elija la máquina: puede ser otra, no la de referencia.
+                  Si no marca la casilla, el juego queda disponible y se instala después.
                 </small>
+              </div>
+            )}
+
+            {editingId && estadoGuardado === 'PROVEEDOR_A_BODEGA' && (
+              <div style={{ marginTop: 16, paddingTop: 12, borderTop: '1px solid #e5e7eb' }}>
+                <h4 style={{ margin: '0 0 8px' }}>Instalar desde este disponible</h4>
+                <p style={{ marginTop: 0, color: '#6b7280', fontSize: 14 }}>
+                  Quedan {disponible} unidad(es). La máquina de destino puede ser cualquiera.
+                  El folio de reparación no cambia de estado.
+                </p>
+                {instalaciones.length > 0 && (
+                  <ul style={{ margin: '0 0 12px', paddingLeft: 18, color: '#334155' }}>
+                    {instalaciones.map((inst) => (
+                      <li key={inst.idinstalacion_108}>
+                        {fechaISO(inst.fecha_108)} — {inst.cantidad_108} en{' '}
+                        {etiquetaMaquinaGrilla(inst.maquina_numinterno, inst.maquina_ppu)}
+                        {inst.tecnico_nombre ? ` · ${inst.tecnico_nombre}` : ''}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {disponible > 0 && (
+                  <>
+                    <div className="form-row form-row-4">
+                      <div className="form-group">
+                        <label htmlFor="exp-inst-maq">Máquina de destino *</label>
+                        <SearchableSelect
+                          id="exp-inst-maq"
+                          value={instMaq}
+                          onChange={setInstMaq}
+                          options={maquinaOptions}
+                          placeholder="Cualquier máquina..."
+                          aria-label="Máquina de destino"
+                        />
+                      </div>
+                      <div className="form-group">
+                        <label htmlFor="exp-inst-tec">Técnico *</label>
+                        <SearchableSelect
+                          id="exp-inst-tec"
+                          value={instTec}
+                          onChange={setInstTec}
+                          options={tecnicoOptions}
+                          placeholder="Buscar técnico..."
+                          aria-label="Técnico de la instalación"
+                        />
+                      </div>
+                      <div className="form-group">
+                        <label htmlFor="exp-inst-fecha">Fecha *</label>
+                        <input id="exp-inst-fecha" className="form-input" type="date" value={instFecha} onChange={(e) => setInstFecha(e.target.value)} />
+                      </div>
+                      <div className="form-group">
+                        <label htmlFor="exp-inst-cant">Cantidad *</label>
+                        <input
+                          id="exp-inst-cant"
+                          className="form-input"
+                          type="number"
+                          min={1}
+                          max={disponible}
+                          step={1}
+                          inputMode="numeric"
+                          value={instCant}
+                          onChange={(e) => setInstCant(e.target.value)}
+                          aria-label="Cantidad a instalar"
+                        />
+                      </div>
+                    </div>
+                    <div className="form-group">
+                      <label htmlFor="exp-inst-obs">Observación</label>
+                      <input id="exp-inst-obs" className="form-input" value={instObs} onChange={(e) => changeKeepingCaret(e, setInstObs)} />
+                    </div>
+                    <button type="button" className="btn-primary" onClick={() => { void handleInstalar(); }}>
+                      Instalar
+                    </button>
+                  </>
+                )}
               </div>
             )}
 
@@ -806,7 +948,7 @@ const ExpedienteRepuestoView: React.FC = () => {
                     <SearchableSelect id="exp-tecinst" value={idTecnicoInst} onChange={setIdTecnicoInst} options={tecnicoOptions} placeholder="Buscar técnico..." required={instalaRequerida} disabled={freezeInst} aria-label="Técnico instalación" />
                   </div>
                   <div className="form-group">
-                    <label htmlFor="exp-maqinst">Máquina instalación {instalaRequerida ? '*' : ''}</label>
+                    <label htmlFor="exp-maqinst">Máquina de destino {instalaRequerida ? '*' : ''}</label>
                     <SearchableSelect id="exp-maqinst" value={idMaquinaInst} onChange={setIdMaquinaInst} options={maquinaOptions} placeholder="Buscar máquina..." required={instalaRequerida} disabled={freezeInst} aria-label="Máquina instalación" />
                   </div>
                 </div>
@@ -908,7 +1050,14 @@ const ExpedienteRepuestoView: React.FC = () => {
                   </td>
                   <td>{etiquetaMaquinaGrilla(r.maquina_numinterno, r.maquina_ppu)}</td>
                   <td>{r.repuesto_codigo ? `${r.repuesto_codigo} — ` : ''}{r.repuesto_nombre}</td>
-                  <td>{r.cantidad_86 ?? 1}</td>
+                  <td>
+                    {r.cantidad_86 ?? 1}
+                    {r.estado_86 === 'PROVEEDOR_A_BODEGA' && (
+                      <div style={{ fontSize: 12, color: '#6b7280' }}>
+                        Disp. {r.cantidad_disponible_108 ?? r.cantidad_86 ?? 0}
+                      </div>
+                    )}
+                  </td>
                   <td>{r.responsable_nombre}</td>
                   <td>{r.proveedor_nombre || '—'}</td>
                   <td>{r.valor_reparacion_86 == null ? '—' : formatCLP(r.valor_reparacion_86)}</td>
@@ -928,7 +1077,9 @@ const ExpedienteRepuestoView: React.FC = () => {
                       {r.estado_86 === 'BODEGA_A_MAQUINA' ? '👁️' : '✏️'}
                     </button>
                     {(r.estado_86 === 'MAQUINA_A_BODEGA'
-                      || (r.origen_alta_86 === 'STOCK_PREVIO' && r.estado_86 === 'PROVEEDOR_A_BODEGA')) && (
+                      || (r.origen_alta_86 === 'STOCK_PREVIO'
+                        && r.estado_86 === 'PROVEEDOR_A_BODEGA'
+                        && !(Number(r.cantidad_instalada_108) > 0))) && (
                       <button type="button" className="btn-delete" title="Eliminar" aria-label={`Eliminar ${r.folio_86}`} onClick={() => handleDelete(r.idexpediente_86)}>🗑️</button>
                     )}
                   </td>

@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import {
   createExpediente,
+  crearInstalacion,
   deleteExpediente,
   generarFichaExpedientePDF,
   generarReportePDF,
@@ -24,6 +25,7 @@ router.get('/reporte/pdf', generarReportePDF);
 router.get('/:id/pdf', generarFichaExpedientePDF);
 router.get('/:id', getExpedienteById);
 router.post('/', createExpediente);
+router.post('/:id/instalaciones', crearInstalacion);
 router.put('/:id', updateExpediente);
 router.delete('/:id', deleteExpediente);
 

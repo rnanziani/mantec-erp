@@ -12,6 +12,7 @@ import type { PdfDocumentDefinition } from '../utils/pdfTypes.js';
 
 const TABLA = 'tbl_86_expediente_repuesto';
 const HIST = 'tbl_87_historial_expediente_repuesto';
+const TABLA_INST = 'tbl_108_instalacion_expediente';
 
 const ESTADOS: EstadoExpedienteRepuesto[] = [
   'MAQUINA_A_BODEGA',
@@ -67,7 +68,14 @@ const SELECT_ALL = `
       WHEN e.fecha_entrega_proveedor_86 IS NULL THEN NULL
       WHEN e.fecha_vuelta_86 IS NOT NULL THEN (e.fecha_vuelta_86 - e.fecha_entrega_proveedor_86)
       ELSE (CURRENT_DATE - e.fecha_entrega_proveedor_86)
-    END AS dias_en_proveedor
+    END AS dias_en_proveedor,
+    COALESCE(ins.cantidad_instalada_108, 0) AS cantidad_instalada_108,
+    CASE
+      WHEN e.estado_86 = 'BODEGA_A_MAQUINA' THEN 0
+      WHEN e.estado_86 = 'PROVEEDOR_A_BODEGA'
+        THEN GREATEST(e.cantidad_86 - COALESCE(ins.cantidad_instalada_108, 0), 0)
+      ELSE NULL
+    END AS cantidad_disponible_108
   FROM ${TABLA} e
   INNER JOIN tbl_11_maquina ma ON e.idmaquina_86 = ma.idmaquina_11
   INNER JOIN tbl_21_tecnico t ON e.idtecnico_86 = t.id_tecnico_21
@@ -76,6 +84,11 @@ const SELECT_ALL = `
   LEFT JOIN tbl_58_proveedor p ON e.idproveedor_86 = p.idproveedor_58
   LEFT JOIN tbl_21_tecnico ti ON e.idtecnico_instalacion_86 = ti.id_tecnico_21
   LEFT JOIN tbl_11_maquina mi ON e.idmaquina_instalacion_86 = mi.idmaquina_11
+  LEFT JOIN LATERAL (
+    SELECT COALESCE(SUM(i.cantidad_108), 0)::int AS cantidad_instalada_108
+    FROM ${TABLA_INST} i
+    WHERE i.idexpediente_108 = e.idexpediente_86
+  ) ins ON true
 `;
 
 function idxEstado(estado: string): number {
@@ -129,7 +142,60 @@ async function registrarHistorial(
   );
 }
 
-/** Viajes aún no cerrados (cualquier estado distinto de Bodega → Máquina). */
+async function listarInstalaciones(idExpediente: number) {
+  const r = await pool.query(
+    `SELECT
+       i.idinstalacion_108,
+       i.idexpediente_108,
+       i.idmaquina_108,
+       i.idtecnico_108,
+       i.fecha_108,
+       i.cantidad_108,
+       i.motivo_108,
+       i.observacion_108,
+       i.creado_en,
+       ma.numinterno_11::text AS maquina_numinterno,
+       ma.ppu_11 AS maquina_ppu,
+       CONCAT(t.nombres_21, ' ', COALESCE(t.a_paterno_21, ''), ' ', COALESCE(t.a_materno_21, '')) AS tecnico_nombre
+     FROM ${TABLA_INST} i
+     INNER JOIN tbl_11_maquina ma ON ma.idmaquina_11 = i.idmaquina_108
+     INNER JOIN tbl_21_tecnico t ON t.id_tecnico_21 = i.idtecnico_108
+     WHERE i.idexpediente_108 = $1
+     ORDER BY i.fecha_108 DESC, i.idinstalacion_108 DESC`,
+    [idExpediente]
+  );
+  return r.rows;
+}
+
+async function insertarInstalacion(
+  client: { query: typeof pool.query },
+  datos: {
+    idexpediente: number;
+    idmaquina: number;
+    idtecnico: number;
+    fecha: string;
+    cantidad: number;
+    motivo?: string | null;
+    observacion?: string | null;
+  }
+): Promise<void> {
+  await client.query(
+    `INSERT INTO ${TABLA_INST} (
+       idexpediente_108, idmaquina_108, idtecnico_108, fecha_108, cantidad_108, motivo_108, observacion_108
+     ) VALUES ($1, $2, $3, $4::date, $5, $6, $7)`,
+    [
+      datos.idexpediente,
+      datos.idmaquina,
+      datos.idtecnico,
+      datos.fecha,
+      datos.cantidad,
+      datos.motivo || null,
+      datos.observacion || null,
+    ]
+  );
+}
+
+/** Reparación todavía en curso: salió de la máquina y aún no está disponible. */
 async function buscarViajeAbierto(
   client: { query: typeof pool.query },
   idMaquina: number,
@@ -142,40 +208,13 @@ async function buscarViajeAbierto(
     FROM ${TABLA}
     WHERE idmaquina_86 = $1
       AND idrepuestodanado_86 = $2
-      AND estado_86 <> 'BODEGA_A_MAQUINA'`;
+      AND estado_86 IN ('MAQUINA_A_BODEGA', 'BODEGA_A_PROVEEDOR')`;
   if (excludeId != null) {
     params.push(excludeId);
     sql += ` AND idexpediente_86 <> $${params.length}`;
   }
   sql += ` ORDER BY idexpediente_86 DESC LIMIT 1`;
   const r = await client.query<{ idexpediente_86: number; folio_86: string; estado_86: string }>(sql, params);
-  return r.rows[0] || null;
-}
-
-/**
- * Evita dos instalaciones el mismo día: misma máquina de instalación + mismo tipo de repuesto.
- */
-async function buscarInstalacionMismoDia(
-  client: { query: typeof pool.query },
-  idMaquinaInst: number,
-  idRepuesto: number,
-  fechaInst: string,
-  excludeId?: number | null
-): Promise<{ idexpediente_86: number; folio_86: string } | null> {
-  const params: Array<number | string> = [idMaquinaInst, idRepuesto, fechaInst];
-  let sql = `
-    SELECT idexpediente_86, folio_86
-    FROM ${TABLA}
-    WHERE estado_86 = 'BODEGA_A_MAQUINA'
-      AND idrepuestodanado_86 = $2
-      AND fecha_instalacion_86 = $3::date
-      AND COALESCE(idmaquina_instalacion_86, idmaquina_86) = $1`;
-  if (excludeId != null) {
-    params.push(excludeId);
-    sql += ` AND idexpediente_86 <> $${params.length}`;
-  }
-  sql += ` ORDER BY idexpediente_86 DESC LIMIT 1`;
-  const r = await client.query<{ idexpediente_86: number; folio_86: string }>(sql, params);
   return r.rows[0] || null;
 }
 
@@ -269,7 +308,11 @@ export const getExpedienteById = async (req: Request, res: Response): Promise<vo
       `SELECT * FROM ${HIST} WHERE idexpediente_87 = $1 ORDER BY creado_en ASC, idhistorial_87 ASC`,
       [id]
     );
-    res.json({ success: true, data: { expediente: result.rows[0], historial: hist.rows } });
+    const instalaciones = await listarInstalaciones(Number(id));
+    res.json({
+      success: true,
+      data: { expediente: result.rows[0], historial: hist.rows, instalaciones },
+    });
   } catch (error) {
     console.error('Error al obtener expediente:', error);
     res.status(500).json({ success: false, error: 'Error al obtener expediente' });
@@ -336,9 +379,7 @@ export const createExpediente = async (req: Request, res: Response): Promise<voi
     }
 
     const estadoAlta: EstadoExpedienteRepuesto =
-      origen === 'STOCK_PREVIO'
-        ? (instala ? 'BODEGA_A_MAQUINA' : 'PROVEEDOR_A_BODEGA')
-        : 'MAQUINA_A_BODEGA';
+      origen === 'STOCK_PREVIO' ? 'PROVEEDOR_A_BODEGA' : 'MAQUINA_A_BODEGA';
 
     await client.query('BEGIN');
 
@@ -351,30 +392,11 @@ export const createExpediente = async (req: Request, res: Response): Promise<voi
           success: false,
           error:
             `Ya hay un viaje abierto de este repuesto en esa máquina (${abierto.folio_86}, ${ESTADO_LABEL[abierto.estado_86] || abierto.estado_86}). ` +
-            'Ábralo y aváncelo hasta Bodega → Máquina, o continúe ese folio. Volver no lo cierra.',
+            'Ábralo y déjelo disponible en bodega. La instalación es otro paso y puede ser en otra máquina.',
           expediente_abierto: {
             idexpediente_86: abierto.idexpediente_86,
             folio_86: abierto.folio_86,
           },
-        });
-        return;
-      }
-    }
-
-    if (estadoAlta === 'BODEGA_A_MAQUINA' && fechaInst && idMaqInst) {
-      const dupInst = await buscarInstalacionMismoDia(
-        client,
-        idMaqInst,
-        body.idrepuestodanado_86,
-        fechaInst
-      );
-      if (dupInst) {
-        await client.query('ROLLBACK');
-        res.status(400).json({
-          success: false,
-          error:
-            `Ya existe instalación Bodega → Máquina de este repuesto en esa máquina el ${fechaInst} (${dupInst.folio_86}). ` +
-            'No se registra otra el mismo día.',
         });
         return;
       }
@@ -408,20 +430,28 @@ export const createExpediente = async (req: Request, res: Response): Promise<voi
         origen === 'STOCK_PREVIO' ? toDate(body.fecha_entrega_proveedor_86) : null,
         origen === 'STOCK_PREVIO' ? fechaVuelta : null,
         origen === 'STOCK_PREVIO' ? valor : null,
-        origen === 'STOCK_PREVIO' && instala ? fechaInst : null,
-        origen === 'STOCK_PREVIO' && instala ? idTecInst : null,
-        origen === 'STOCK_PREVIO' && instala ? idMaqInst : null,
+        null,
+        null,
+        null,
         origen === 'STOCK_PREVIO'
           ? (body.motivo_86?.trim() || 'STOCK PREVIO AL SISTEMA')
           : null,
-        origen === 'STOCK_PREVIO' ? (body.observacion_instalacion_86?.trim() || null) : null,
+        null,
       ]
     );
     const id = ins.rows[0].idexpediente_86;
     if (origen === 'STOCK_PREVIO') {
       await registrarHistorial(client, id, null, 'PROVEEDOR_A_BODEGA', 'Stock reparado previo al sistema');
-      if (instala) {
-        await registrarHistorial(client, id, 'PROVEEDOR_A_BODEGA', 'BODEGA_A_MAQUINA', 'Instalación del stock previo');
+      if (instala && fechaInst && idTecInst && idMaqInst) {
+        await insertarInstalacion(client, {
+          idexpediente: id,
+          idmaquina: idMaqInst,
+          idtecnico: idTecInst,
+          fecha: fechaInst,
+          cantidad,
+          motivo: body.motivo_86?.trim() || null,
+          observacion: body.observacion_instalacion_86?.trim() || null,
+        });
       }
     } else {
       await registrarHistorial(client, id, null, 'MAQUINA_A_BODEGA', 'Alta en bodega');
@@ -463,12 +493,22 @@ export const updateExpediente = async (req: Request, res: Response): Promise<voi
     const nuevoEstado = (body.estado_86 || row.estado_86) as EstadoExpedienteRepuesto;
     const nuevoIdx = idxEstado(nuevoEstado);
 
-    // Cerrado = ya instalado; no editar (evita “repetir” Bodega → Máquina en el mismo folio).
+    // Un folio ya instalado con el modelo anterior queda solo de lectura.
     if (actualIdx >= 3) {
       await client.query('ROLLBACK');
       res.status(400).json({
         success: false,
         error: 'Este expediente ya está cerrado (Bodega → Máquina). No se puede modificar; para un daño nuevo cree otro folio.',
+      });
+      return;
+    }
+
+    // La reparación termina al quedar disponible. Montar es otro registro.
+    if (nuevoEstado === 'BODEGA_A_MAQUINA' || nuevoIdx >= 3) {
+      await client.query('ROLLBACK');
+      res.status(400).json({
+        success: false,
+        error: 'La reparación termina cuando el repuesto queda disponible. Use Instalar para montarlo en la máquina que lo necesite.',
       });
       return;
     }
@@ -515,9 +555,7 @@ export const updateExpediente = async (req: Request, res: Response): Promise<voi
     const idTecInst = row.idtecnico_instalacion_86
       || (body.idtecnico_instalacion_86 !== undefined ? body.idtecnico_instalacion_86 : null);
     const idMaqInstGuardado = row.idmaquina_instalacion_86 || body.idmaquina_instalacion_86 || null;
-    const idMaqInst = nuevoIdx >= 3
-      ? (idMaqInstGuardado || row.idmaquina_86)
-      : idMaqInstGuardado;
+    const idMaqInst = idMaqInstGuardado;
     const valorReparacion = body.valor_reparacion_86 !== undefined
       ? toTotal(toMoney(body.valor_reparacion_86), cantidad)
       : row.valor_reparacion_86 != null
@@ -552,38 +590,6 @@ export const updateExpediente = async (req: Request, res: Response): Promise<voi
       await client.query('ROLLBACK');
       res.status(400).json({ success: false, error: 'La fecha de vuelta no puede ser anterior a la entrega' });
       return;
-    }
-    if (nuevoIdx >= 3 && (!fechaInst || !idTecInst || !idMaqInst)) {
-      await client.query('ROLLBACK');
-      res.status(400).json({
-        success: false,
-        error: 'Bodega → Máquina requiere fecha, técnico y máquina de instalación',
-      });
-      return;
-    }
-
-    // Al cerrar en instalación: no duplicar Bodega → Máquina el mismo día en la misma máquina/repuesto.
-    if (nuevoIdx >= 3 && actualIdx < 3 && fechaInst && idMaqInst) {
-      const idRepuesto = Number(
-        enOrigen && body.idrepuestodanado_86 ? body.idrepuestodanado_86 : row.idrepuestodanado_86
-      );
-      const dupInst = await buscarInstalacionMismoDia(
-        client,
-        Number(idMaqInst),
-        idRepuesto,
-        fechaInst,
-        Number(id)
-      );
-      if (dupInst) {
-        await client.query('ROLLBACK');
-        res.status(400).json({
-          success: false,
-          error:
-            `Ya existe Bodega → Máquina de este repuesto en esa máquina el ${fechaInst} (${dupInst.folio_86}). ` +
-            'No se registra otra instalación el mismo día.',
-        });
-        return;
-      }
     }
 
     await client.query(
@@ -653,6 +659,96 @@ export const updateExpediente = async (req: Request, res: Response): Promise<voi
   }
 };
 
+export const crearInstalacion = async (req: Request, res: Response): Promise<void> => {
+  const client = await pool.connect();
+  try {
+    const id = Number(req.params.id);
+    const body = req.body as {
+      idmaquina_108?: number;
+      idtecnico_108?: number;
+      fecha_108?: string;
+      cantidad_108?: number;
+      motivo_108?: string | null;
+      observacion_108?: string | null;
+    };
+    const idMaquina = Number(body.idmaquina_108);
+    const idTecnico = Number(body.idtecnico_108);
+    const fecha = toDate(body.fecha_108);
+    const cantidad = toCantidad(body.cantidad_108);
+    if (!Number.isInteger(id) || id < 1 || !idMaquina || !idTecnico || !fecha || cantidad == null) {
+      res.status(400).json({
+        success: false,
+        error: 'Indique máquina, técnico, fecha y cantidad de la instalación',
+      });
+      return;
+    }
+
+    await client.query('BEGIN');
+    const actual = await client.query<{ estado_86: string; cantidad_86: number }>(
+      `SELECT estado_86, cantidad_86 FROM ${TABLA} WHERE idexpediente_86 = $1 FOR UPDATE`,
+      [id]
+    );
+    if (actual.rows.length === 0) {
+      await client.query('ROLLBACK');
+      res.status(404).json({ success: false, error: 'Expediente no encontrado' });
+      return;
+    }
+    if (actual.rows[0].estado_86 !== 'PROVEEDOR_A_BODEGA') {
+      await client.query('ROLLBACK');
+      res.status(400).json({
+        success: false,
+        error: 'Solo se instala un repuesto que ya está disponible en bodega',
+      });
+      return;
+    }
+    const usadas = await client.query<{ n: number }>(
+      `SELECT COALESCE(SUM(cantidad_108), 0)::int AS n
+       FROM ${TABLA_INST} WHERE idexpediente_108 = $1`,
+      [id]
+    );
+    const disponible = Math.max(Number(actual.rows[0].cantidad_86) - Number(usadas.rows[0]?.n || 0), 0);
+    if (cantidad > disponible) {
+      await client.query('ROLLBACK');
+      res.status(400).json({
+        success: false,
+        error: `Solo quedan ${disponible} unidad(es) disponibles en este folio`,
+      });
+      return;
+    }
+    await insertarInstalacion(client, {
+      idexpediente: id,
+      idmaquina: idMaquina,
+      idtecnico: idTecnico,
+      fecha,
+      cantidad,
+      motivo: body.motivo_108?.trim() || null,
+      observacion: body.observacion_108?.trim() || null,
+    });
+    await client.query('COMMIT');
+    const expediente = await pool.query(
+      `${SELECT_ALL} WHERE e.idexpediente_86 = $1`,
+      [id]
+    );
+    const instalaciones = await listarInstalaciones(id);
+    res.status(201).json({
+      success: true,
+      data: { expediente: expediente.rows[0], instalaciones },
+    });
+  } catch (error) {
+    await client.query('ROLLBACK');
+    console.error('Error al instalar repuesto:', error);
+    const faltaTabla = error instanceof Error && /tbl_108_instalacion_expediente/i.test(error.message);
+    res.status(500).json({
+      success: false,
+      error: faltaTabla
+        ? 'Falta la tabla de instalaciones. Ejecute database/create_tbl_108_instalacion_expediente.sql en la base del ERP.'
+        : 'Error al instalar el repuesto',
+    });
+  } finally {
+    client.release();
+  }
+};
+
 export const deleteExpediente = async (req: Request, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
@@ -676,6 +772,23 @@ export const deleteExpediente = async (req: Request, res: Response): Promise<voi
         error: 'Solo se elimina un expediente que aún no salió a proveedor (o stock previo aún no instalado)',
       });
       return;
+    }
+    if (
+      actual.rows[0].origen_alta_86 === 'STOCK_PREVIO'
+      && actual.rows[0].estado_86 === 'PROVEEDOR_A_BODEGA'
+    ) {
+      const usadas = await pool.query<{ n: string }>(
+        `SELECT COALESCE(SUM(cantidad_108), 0)::int AS n
+         FROM ${TABLA_INST} WHERE idexpediente_108 = $1`,
+        [id]
+      );
+      if (Number(usadas.rows[0]?.n || 0) > 0) {
+        res.status(400).json({
+          success: false,
+          error: 'Este stock ya tiene instalaciones. No se elimina.',
+        });
+        return;
+      }
     }
     await pool.query(`DELETE FROM ${TABLA} WHERE idexpediente_86 = $1`, [id]);
     res.json({ success: true, message: 'Expediente eliminado' });
