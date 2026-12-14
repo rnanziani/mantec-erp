@@ -113,6 +113,7 @@ function etiquetaMaquinaGrilla(numinterno?: string | null, ppu?: string | null):
 
 const ExpedienteRepuestoView: React.FC = () => {
   const formRef = React.useRef<HTMLFormElement>(null);
+  const enviandoRef = React.useRef(false);
   const [registros, setRegistros] = useState<Expediente[]>([]);
   const [maquinas, setMaquinas] = useState<Array<{
     idmaquina_11: number;
@@ -359,6 +360,9 @@ const ExpedienteRepuestoView: React.FC = () => {
 
   const handleSubmit = async (ev: React.FormEvent) => {
     ev.preventDefault();
+    if (enviandoRef.current) return;
+    enviandoRef.current = true;
+    try {
     if (expedienteCerrado) {
       await showError(
         'Expediente cerrado',
@@ -429,7 +433,7 @@ const ExpedienteRepuestoView: React.FC = () => {
             'Viaje ya abierto',
             data.error || 'Ya hay un viaje abierto de este repuesto en esa máquina.',
             `Abrir ${folio}`,
-            'Cerrar'
+            'Volver'
           );
           if (abrir) await startEdit(abierto.idexpediente_86);
           return;
@@ -442,6 +446,9 @@ const ExpedienteRepuestoView: React.FC = () => {
       fetchAll();
     } catch {
       await showError('Error', 'Error de conexión');
+    }
+    } finally {
+      enviandoRef.current = false;
     }
   };
 

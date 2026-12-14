@@ -342,20 +342,23 @@ export const createExpediente = async (req: Request, res: Response): Promise<voi
 
     await client.query('BEGIN');
 
-    const abierto = await buscarViajeAbierto(client, body.idmaquina_86, body.idrepuestodanado_86);
-    if (abierto) {
-      await client.query('ROLLBACK');
-      res.status(400).json({
-        success: false,
-        error:
-          `Ya hay un viaje abierto de este repuesto en esa máquina (${abierto.folio_86}, ${ESTADO_LABEL[abierto.estado_86] || abierto.estado_86}). ` +
-          'Ciérrelo (hasta Bodega → Máquina) o continúe ese folio; no cree otro paralelo.',
-        expediente_abierto: {
-          idexpediente_86: abierto.idexpediente_86,
-          folio_86: abierto.folio_86,
-        },
-      });
-      return;
+    // El stock reparado es otro juego físico. No se confunde con el viaje que sigue abierto.
+    if (origen !== 'STOCK_PREVIO') {
+      const abierto = await buscarViajeAbierto(client, body.idmaquina_86, body.idrepuestodanado_86);
+      if (abierto) {
+        await client.query('ROLLBACK');
+        res.status(400).json({
+          success: false,
+          error:
+            `Ya hay un viaje abierto de este repuesto en esa máquina (${abierto.folio_86}, ${ESTADO_LABEL[abierto.estado_86] || abierto.estado_86}). ` +
+            'Ábralo y aváncelo hasta Bodega → Máquina, o continúe ese folio. Volver no lo cierra.',
+          expediente_abierto: {
+            idexpediente_86: abierto.idexpediente_86,
+            folio_86: abierto.folio_86,
+          },
+        });
+        return;
+      }
     }
 
     if (estadoAlta === 'BODEGA_A_MAQUINA' && fechaInst && idMaqInst) {
