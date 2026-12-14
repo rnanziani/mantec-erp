@@ -32,6 +32,13 @@ function labelEstado(v: string) {
   return ESTADOS.find((e) => e.value === v)?.label || v;
 }
 
+function textoEstado(estado: string, disponible?: number | null) {
+  if (estado === 'PROVEEDOR_A_BODEGA' && disponible != null && Number(disponible) <= 0) {
+    return 'Instalado';
+  }
+  return labelEstado(estado);
+}
+
 interface Expediente {
   idexpediente_86: number;
   folio_86?: string;
@@ -666,7 +673,9 @@ const ExpedienteRepuestoView: React.FC = () => {
                   }}
                 >
                   {opcionesEstado.map((e) => (
-                    <option key={e.value} value={e.value}>{e.label}</option>
+                    <option key={e.value} value={e.value}>
+                      {e.value === estadoGuardado ? textoEstado(e.value, disponible) : e.label}
+                    </option>
                   ))}
                 </select>
               </div>
@@ -863,10 +872,13 @@ const ExpedienteRepuestoView: React.FC = () => {
 
             {editingId && estadoGuardado === 'PROVEEDOR_A_BODEGA' && (
               <div style={{ marginTop: 16, paddingTop: 12, borderTop: '1px solid #e5e7eb' }}>
-                <h4 style={{ margin: '0 0 8px' }}>Instalar desde este disponible</h4>
+                <h4 style={{ margin: '0 0 8px' }}>
+                  {disponible > 0 ? 'Instalar desde este disponible' : 'Este folio ya no tiene stock'}
+                </h4>
                 <p style={{ marginTop: 0, color: '#6b7280', fontSize: 14 }}>
-                  Quedan {disponible} unidad(es). La máquina de destino puede ser cualquiera.
-                  El folio de reparación no cambia de estado.
+                  {disponible > 0
+                    ? `Quedan ${disponible} unidad(es). La máquina de destino puede ser cualquiera. El folio no cambia de estado.`
+                    : 'Esta unidad ya se montó. No queda stock en este folio. El repuesto que salió al proveedor es otro folio: Nuevo dañado, y se deja en Bodega → Proveedor hasta que vuelva.'}
                 </p>
                 {instalaciones.length > 0 && (
                   <ul style={{ margin: '0 0 12px', paddingLeft: 18, color: '#334155' }}>
@@ -1040,8 +1052,13 @@ const ExpedienteRepuestoView: React.FC = () => {
                 <tr key={r.idexpediente_86}>
                   <td>{r.folio_86}</td>
                   <td>
-                    {labelEstado(r.estado_86)}
-                    {r.estado_86 === 'PROVEEDOR_A_BODEGA' && (
+                    {textoEstado(
+                      r.estado_86,
+                      r.estado_86 === 'PROVEEDOR_A_BODEGA' && r.cantidad_disponible_108 != null
+                        ? Number(r.cantidad_disponible_108)
+                        : null
+                    )}
+                    {r.estado_86 === 'PROVEEDOR_A_BODEGA' && Number(r.cantidad_disponible_108 ?? 0) > 0 && (
                       <div style={{ fontSize: 12, color: '#6b7280' }}>Disponible en bodega</div>
                     )}
                     {r.origen_alta_86 === 'STOCK_PREVIO' && (
@@ -1052,9 +1069,9 @@ const ExpedienteRepuestoView: React.FC = () => {
                   <td>{r.repuesto_codigo ? `${r.repuesto_codigo} — ` : ''}{r.repuesto_nombre}</td>
                   <td>
                     {r.cantidad_86 ?? 1}
-                    {r.estado_86 === 'PROVEEDOR_A_BODEGA' && (
+                    {r.estado_86 === 'PROVEEDOR_A_BODEGA' && Number(r.cantidad_disponible_108 ?? 0) > 0 && (
                       <div style={{ fontSize: 12, color: '#6b7280' }}>
-                        Disp. {r.cantidad_disponible_108 ?? r.cantidad_86 ?? 0}
+                        Disp. {r.cantidad_disponible_108}
                       </div>
                     )}
                   </td>
