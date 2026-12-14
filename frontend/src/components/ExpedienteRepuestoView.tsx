@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import './BodegaView.css';
 import Pagination from './shared/Pagination';
 import SearchableSelect from './shared/SearchableSelect';
-import { showDeleteConfirm, showError, showSuccess } from '../utils/swal';
+import { showConfirm, showDeleteConfirm, showError, showSuccess } from '../utils/swal';
 import { apiFetch, apiUrl } from '../lib/apiClient';
 import { filtrarResponsablesActivos } from '../utils/responsablesEntrega';
 import { changeKeepingCaret } from '../hooks/useCaretTransform';
@@ -75,6 +75,10 @@ interface ApiResponse<T = unknown> {
   success: boolean;
   data?: T;
   error?: string;
+  expediente_abierto?: {
+    idexpediente_86: number;
+    folio_86: string;
+  };
 }
 
 const API_URL = apiUrl('/expedientes-repuesto');
@@ -418,6 +422,18 @@ const ExpedienteRepuestoView: React.FC = () => {
       });
       const data: ApiResponse = await res.json();
       if (!data.success) {
+        const abierto = data.expediente_abierto;
+        if (abierto?.idexpediente_86) {
+          const folio = abierto.folio_86 || 'el expediente';
+          const abrir = await showConfirm(
+            'Viaje ya abierto',
+            data.error || 'Ya hay un viaje abierto de este repuesto en esa máquina.',
+            `Abrir ${folio}`,
+            'Cerrar'
+          );
+          if (abrir) await startEdit(abierto.idexpediente_86);
+          return;
+        }
         await showError('Error', data.error || 'No se pudo guardar');
         return;
       }

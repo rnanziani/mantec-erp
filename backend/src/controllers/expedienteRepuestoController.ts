@@ -350,6 +350,10 @@ export const createExpediente = async (req: Request, res: Response): Promise<voi
         error:
           `Ya hay un viaje abierto de este repuesto en esa máquina (${abierto.folio_86}, ${ESTADO_LABEL[abierto.estado_86] || abierto.estado_86}). ` +
           'Ciérrelo (hasta Bodega → Máquina) o continúe ese folio; no cree otro paralelo.',
+        expediente_abierto: {
+          idexpediente_86: abierto.idexpediente_86,
+          folio_86: abierto.folio_86,
+        },
       });
       return;
     }
