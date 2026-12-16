@@ -1,0 +1,75 @@
+.credential-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.credential-layout > * {
+  min-width: 0;
+}
+
+.credential-help {
+  margin: 0 0 16px;
+  color: #4b5563;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.credential-preview-panel {
+  background: #eef3f8;
+  border: 1px solid #d5dee8;
+  border-radius: 8px;
+  padding: 16px;
+}
+
+.credential-preview-panel h3 {
+  margin: 0 0 12px;
+  font-size: 16px;
+  color: #1f2937;
+}
+
+.credential-stage {
+  width: calc(85.6mm * 1.05);
+  height: calc(53.98mm * 1.05);
+  max-width: 100%;
+  overflow: auto;
+}
+
+.credential-stage .credential-card {
+  transform: scale(1.05);
+  transform-origin: top left;
+}
+
+.credential-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+@media (min-width: 960px) {
+  .credential-layout {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+  }
+
+  .credential-stage {
+    width: calc(85.6mm * 1.35);
+    height: calc(53.98mm * 1.35);
+  }
+
+  .credential-stage .credential-card {
+    transform: scale(1.35);
+  }
+}
+
+@media (min-width: 1200px) {
+  .credential-stage {
+    width: calc(85.6mm * 1.55);
+    height: calc(53.98mm * 1.55);
+  }
+
+  .credential-stage .credential-card {
+    transform: scale(1.55);
+  }
+}

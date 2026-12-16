@@ -20,6 +20,7 @@ import ProdAseoCcostoView from './components/ProdAseoCcostoView';
 import AsignacionPrendasView from './components/AsignacionPrendasView';
 import ProductoAseoView from './components/ProductoAseoView';
 import TrabajadorView from './components/TrabajadorView';
+import CredencialView from './components/CredencialView';
 import LoginForm from './components/LoginForm';
 import ChangePasswordForm from './components/ChangePasswordForm';
 import UsuarioView from './components/UsuarioView';
@@ -198,6 +199,7 @@ function App() {
     'cargos': 'MENU_MANTENEDORES_CARGOS',
     'tecnicos': 'MENU_MANTENEDORES_TECNICOS',
     'trabajadores': 'MENU_MANTENEDORES_TRABAJADORES',
+    'credenciales': 'MENU_MANTENEDORES_TRABAJADORES',
     'empresas': 'MENU_MANTENEDORES_EMPRESAS',
     'productos-aseo': 'MENU_MANTENEDORES_PRODUCTOS_ASEO',
     'maquinas': 'MENU_MANTENEDORES_MAQUINAS',
@@ -522,6 +524,8 @@ function App() {
           {currentView === 'productos-aseo' && hasRouteAccess('productos-aseo') && <ProductoAseoView />}
 
           {currentView === 'trabajadores' && hasRouteAccess('trabajadores') && <TrabajadorView />}
+
+          {currentView === 'credenciales' && hasRouteAccess('credenciales') && <CredencialView />}
 
           {currentView === 'empresas' && hasRouteAccess('empresas') && <EmpresaView />}
 
