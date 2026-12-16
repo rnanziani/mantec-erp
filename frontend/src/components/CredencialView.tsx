@@ -40,14 +40,14 @@ const CARD_CSS = `
 }
 .credential-pase {
   margin-left: auto;
-  max-width: 30mm;
+  max-width: 36mm;
   background: #0f4c8a;
   color: #ffffff;
   border-radius: 99px;
   padding: 1.1mm 2.2mm;
-  font-size: 2.35mm;
+  font-size: 2.2mm;
   font-weight: 700;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.03em;
   text-align: center;
   line-height: 1.15;
   text-transform: uppercase;
@@ -151,6 +151,16 @@ const CARD_CSS = `
 }
 `;
 
+const PASES = [
+  { value: 'PASE LIBERADO', label: 'Pase liberado' },
+  { value: 'FUNCIONARIO/A', label: 'Funcionario/a' },
+] as const;
+
+interface Cargo {
+  idcargo_14: number;
+  cargo_14: string;
+}
+
 interface Trabajador {
   idtrabajador_06: number;
   ruttrabajador_06: string;
@@ -158,6 +168,7 @@ interface Trabajador {
   apaterno_06: string;
   amaterno_06: string;
   estado_06: boolean;
+  idcargo_06?: number | null;
   nombre_cargo?: string;
 }
 
@@ -198,13 +209,14 @@ function leerFoto(file: File): Promise<string> {
 const CredencialView: React.FC = () => {
   const cardRef = useRef<HTMLElement>(null);
   const [trabajadores, setTrabajadores] = useState<Trabajador[]>([]);
+  const [cargos, setCargos] = useState<Cargo[]>([]);
   const [idTrabajador, setIdTrabajador] = useState('');
   const [nombres, setNombres] = useState('');
   const [apellidos, setApellidos] = useState('');
   const [rut, setRut] = useState('');
-  const [cargo, setCargo] = useState('');
+  const [idCargo, setIdCargo] = useState('');
   const [vence, setVence] = useState('');
-  const [pase, setPase] = useState('PASE LIBERADO');
+  const [pase, setPase] = useState<(typeof PASES)[number]['value']>('PASE LIBERADO');
   const [foto, setFoto] = useState('');
 
   useEffect(() => {
@@ -217,6 +229,15 @@ const CredencialView: React.FC = () => {
       })
       .catch(() => {
         /* La credencial igual se puede escribir a mano. */
+      });
+    apiFetch('/cargos')
+      .then((res) => res.json())
+      .then((data: { success?: boolean; data?: Cargo[] }) => {
+        if (!vivo || !data.success || !Array.isArray(data.data)) return;
+        setCargos(data.data);
+      })
+      .catch(() => {
+        /* Sin el catálogo el combo queda vacío. */
       });
     return () => {
       vivo = false;
@@ -235,6 +256,16 @@ const CredencialView: React.FC = () => {
     [trabajadores]
   );
 
+  const opcionesCargo = useMemo(
+    () => cargos.map((c) => ({
+      value: String(c.idcargo_14),
+      label: c.cargo_14,
+    })),
+    [cargos]
+  );
+
+  const cargoVisible = cargos.find((c) => String(c.idcargo_14) === idCargo)?.cargo_14 || '';
+
   const elegirTrabajador = (value: string) => {
     setIdTrabajador(value);
     const persona = trabajadores.find((t) => String(t.idtrabajador_06) === value);
@@ -242,7 +273,11 @@ const CredencialView: React.FC = () => {
     setNombres(persona.nombre_06 || '');
     setApellidos([persona.apaterno_06, persona.amaterno_06].filter(Boolean).join(' '));
     setRut(persona.ruttrabajador_06 || '');
-    setCargo(persona.nombre_cargo || '');
+    const porId = persona.idcargo_06 ? String(persona.idcargo_06) : '';
+    const porNombre = cargos.find(
+      (c) => c.cargo_14.trim().toLowerCase() === (persona.nombre_cargo || '').trim().toLowerCase()
+    );
+    setIdCargo(porId || (porNombre ? String(porNombre.idcargo_14) : ''));
   };
 
   const onFoto = async (file: File | undefined) => {
@@ -266,7 +301,7 @@ const CredencialView: React.FC = () => {
     setNombres('');
     setApellidos('');
     setRut('');
-    setCargo('');
+    setIdCargo('');
     setVence('');
     setPase('PASE LIBERADO');
     setFoto('');
@@ -406,12 +441,13 @@ const CredencialView: React.FC = () => {
             </div>
             <div className="form-group">
               <label htmlFor="credencial-cargo">Cargo / rol</label>
-              <input
+              <SearchableSelect
                 id="credencial-cargo"
-                type="text"
-                value={cargo}
-                onChange={(event) => setCargo(event.target.value)}
-                placeholder="Ingrese su cargo"
+                value={idCargo}
+                onChange={setIdCargo}
+                options={opcionesCargo}
+                placeholder="Seleccione un cargo"
+                aria-label="Cargo"
               />
             </div>
           </div>
@@ -428,13 +464,15 @@ const CredencialView: React.FC = () => {
             </div>
             <div className="form-group">
               <label htmlFor="credencial-pase">Tipo de pase</label>
-              <input
+              <select
                 id="credencial-pase"
-                type="text"
                 value={pase}
-                maxLength={24}
-                onChange={(event) => setPase(event.target.value)}
-              />
+                onChange={(event) => setPase(event.target.value as (typeof PASES)[number]['value'])}
+              >
+                {PASES.map((opcion) => (
+                  <option key={opcion.value} value={opcion.value}>{opcion.label}</option>
+                ))}
+              </select>
             </div>
           </div>
 
@@ -458,7 +496,7 @@ const CredencialView: React.FC = () => {
             <article className="credential-card" ref={cardRef}>
               <header className="credential-head">
                 <img className="credential-logo" src={LOGO} alt="TranSantin" />
-                <div className="credential-pase">{pase.trim() || 'PASE'}</div>
+                <div className="credential-pase">{pase}</div>
               </header>
               <div className="credential-rule" />
               <div className="credential-body">
@@ -474,8 +512,8 @@ const CredencialView: React.FC = () => {
                   <p className={nombreVisible ? 'credential-first' : 'credential-first credential-muted'}>
                     {nombreVisible || 'Nombre'}
                   </p>
-                  <p className={cargo.trim() ? 'credential-role' : 'credential-role credential-muted'}>
-                    {cargo.trim() || 'Cargo'}
+                  <p className={cargoVisible ? 'credential-role' : 'credential-role credential-muted'}>
+                    {cargoVisible || 'Cargo'}
                   </p>
                   <div className="credential-meta">
                     <div>
