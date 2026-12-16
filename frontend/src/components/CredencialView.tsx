@@ -28,8 +28,9 @@ const CARD_CSS = `
   display: flex;
   align-items: center;
   gap: 2mm;
-  min-height: 16mm;
-  padding: 1.6mm 3mm 1.4mm;
+  /* 12 mm (el alto del logo): la franja queda 7 mm más corta y el wordmark sigue entero. */
+  min-height: 12mm;
+  padding: 0 3mm;
 }
 .credential-logo {
   height: 12mm;
@@ -61,6 +62,8 @@ const CARD_CSS = `
   flex: 1;
   display: flex;
   gap: 3mm;
+  /* La franja ya subió este bloque 7 mm; 2 mm lo dejan en los 5 mm pedidos. */
+  margin-top: 2mm;
   padding: 2.2mm 3.2mm 2mm;
   min-width: 0;
   min-height: 0;
