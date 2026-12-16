@@ -199,7 +199,7 @@ function App() {
     'cargos': 'MENU_MANTENEDORES_CARGOS',
     'tecnicos': 'MENU_MANTENEDORES_TECNICOS',
     'trabajadores': 'MENU_MANTENEDORES_TRABAJADORES',
-    'credenciales': 'MENU_MANTENEDORES_TRABAJADORES',
+    'credenciales': 'MENU_CREDENCIALES',
     'empresas': 'MENU_MANTENEDORES_EMPRESAS',
     'productos-aseo': 'MENU_MANTENEDORES_PRODUCTOS_ASEO',
     'maquinas': 'MENU_MANTENEDORES_MAQUINAS',
