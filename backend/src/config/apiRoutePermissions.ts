@@ -102,6 +102,7 @@ export const API_PREFIX_RULES: Array<{
 
   // Recepción de repuestos dañados
   { prefix: '/api/repuestos-danados', permission: 'MENU_REPUESTOS_DANADOS_CATALOGO', readAuthOnly: true },
+  { prefix: '/api/marcas-maquina', permission: 'MENU_REPUESTOS_DANADOS_MARCA_MAQUINA', readAuthOnly: true },
   { prefix: '/api/proveedores', permission: 'MENU_REPUESTOS_DANADOS_PROVEEDOR', readAuthOnly: true },
   { prefix: '/api/recepciones-repuestos', permission: 'MENU_REPUESTOS_DANADOS_RECEPCION' },
   { prefix: '/api/estados-reparacion', permission: 'MENU_REPUESTOS_DANADOS_ESTADO_REPARACION', readAuthOnly: true },

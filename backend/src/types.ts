@@ -1743,11 +1743,32 @@ export interface UpdateMaestroEntregaEppDTO {
 // RECEPCIÓN REPUESTOS DAÑADOS — tbl_57..tbl_60
 // ============================================
 
+/** Catálogo de marcas de máquina — tbl_109_marca_maquina */
+export interface MarcaMaquina {
+  idmarca_maquina_109: number;
+  descripcion_109: string;
+  activo_109: boolean;
+  creado_en?: string | Date;
+  actualizado_en?: string | Date;
+}
+
+export interface CreateMarcaMaquinaDTO {
+  descripcion_109: string;
+  activo_109?: boolean;
+}
+
+export interface UpdateMarcaMaquinaDTO {
+  descripcion_109?: string;
+  activo_109?: boolean;
+}
+
 /** Catálogo repuesto dañado — tbl_57_repuesto_danado */
 export interface RepuestoDanado {
   idrepuestodanado_57: number;
   codigo_57?: string | null;
   nombre_57: string;
+  idmarca_57?: number | null;
+  marca_descripcion?: string | null;
   descripcion_57?: string | null;
   activo_57: boolean;
   creado_en?: string | Date;
@@ -1757,6 +1778,7 @@ export interface RepuestoDanado {
 export interface CreateRepuestoDanadoDTO {
   codigo_57?: string | null;
   nombre_57: string;
+  idmarca_57?: number | null;
   descripcion_57?: string | null;
   activo_57?: boolean;
 }
@@ -1764,6 +1786,7 @@ export interface CreateRepuestoDanadoDTO {
 export interface UpdateRepuestoDanadoDTO {
   codigo_57?: string | null;
   nombre_57?: string;
+  idmarca_57?: number | null;
   descripcion_57?: string | null;
   activo_57?: boolean;
 }

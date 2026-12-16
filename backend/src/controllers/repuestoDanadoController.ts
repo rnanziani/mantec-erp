@@ -13,10 +13,12 @@ const CODIGO_PATTERN = /^[A-Z]{2,10}-\d{3,6}$/;
 const CODIGO_HINT =
   'El código debe seguir el patrón TIPO-### (ej. ALT-001, BOM-002): 2 a 10 letras, guion y 3 a 6 dígitos';
 
-function normalizeText(value: unknown): string | null {
+function normalizeText(value: unknown, max = 0): string | null {
   if (value == null) return null;
   const t = String(value).trim();
-  return t ? t.toUpperCase() : null;
+  if (!t) return null;
+  const upper = t.toUpperCase();
+  return max > 0 ? upper.slice(0, max) : upper;
 }
 
 /** Primeras 3 letras A-Z del nombre (sin tildes). CALIPER SCANIA → CAL. */
@@ -53,9 +55,12 @@ async function generarCodigoUnico(nombre: string): Promise<string | { error: str
 export const getAllRepuestosDanados = async (_req: Request, res: Response): Promise<void> => {
   try {
     const result = await pool.query<RepuestoDanado>(
-      `SELECT idrepuestodanado_57, codigo_57, nombre_57, descripcion_57, activo_57, creado_en, actualizado_en
-       FROM ${TABLA}
-       ORDER BY nombre_57 ASC`
+      `SELECT r.idrepuestodanado_57, r.codigo_57, r.nombre_57, r.idmarca_57,
+              m.descripcion_109 AS marca_descripcion,
+              r.descripcion_57, r.activo_57, r.creado_en, r.actualizado_en
+       FROM ${TABLA} r
+       LEFT JOIN tbl_109_marca_maquina m ON m.idmarca_maquina_109 = r.idmarca_57
+       ORDER BY r.nombre_57 ASC`
     );
     res.json({ success: true, data: result.rows, count: result.rowCount ?? undefined });
   } catch (error) {
@@ -102,12 +107,26 @@ export const createRepuestoDanado = async (req: Request, res: Response): Promise
       return;
     }
     const codigo = generado;
+    const idmarca = Number(body.idmarca_57);
+    if (!Number.isInteger(idmarca) || idmarca <= 0) {
+      res.status(400).json({ success: false, error: 'La marca es requerida' });
+      return;
+    }
+    const marcaOk = await pool.query(
+      `SELECT 1 FROM tbl_109_marca_maquina WHERE idmarca_maquina_109 = $1 AND activo_109 = true`,
+      [idmarca]
+    );
+    if ((marcaOk.rowCount ?? 0) === 0) {
+      res.status(400).json({ success: false, error: 'La marca no existe o está inactiva' });
+      return;
+    }
     const result = await pool.query<RepuestoDanado>(
-      `INSERT INTO ${TABLA} (codigo_57, nombre_57, descripcion_57, activo_57)
-       VALUES ($1, $2, $3, $4) RETURNING *`,
+      `INSERT INTO ${TABLA} (codigo_57, nombre_57, idmarca_57, descripcion_57, activo_57)
+       VALUES ($1, $2, $3, $4, $5) RETURNING *`,
       [
         codigo,
         nombre,
+        idmarca,
         normalizeText(body.descripcion_57),
         body.activo_57 !== undefined ? body.activo_57 : true,
       ]
@@ -158,6 +177,23 @@ export const updateRepuestoDanado = async (req: Request, res: Response): Promise
       values.push(nombre);
     }
     // El código es identidad: no se cambia al editar (evita romper expedientes).
+    if (body.idmarca_57 !== undefined) {
+      const idmarca = Number(body.idmarca_57);
+      if (!Number.isInteger(idmarca) || idmarca <= 0) {
+        res.status(400).json({ success: false, error: 'La marca es requerida' });
+        return;
+      }
+      const marcaOk = await pool.query(
+        `SELECT 1 FROM tbl_109_marca_maquina WHERE idmarca_maquina_109 = $1 AND activo_109 = true`,
+        [idmarca]
+      );
+      if ((marcaOk.rowCount ?? 0) === 0) {
+        res.status(400).json({ success: false, error: 'La marca no existe o está inactiva' });
+        return;
+      }
+      updates.push(`idmarca_57 = $${i++}`);
+      values.push(idmarca);
+    }
     if (body.descripcion_57 !== undefined) {
       updates.push(`descripcion_57 = $${i++}`);
       values.push(normalizeText(body.descripcion_57));

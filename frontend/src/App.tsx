@@ -56,6 +56,7 @@ import InventarioCargoView from './components/InventarioCargoView';
 import LubricanteView from './components/LubricanteView';
 import ConsumoLubricanteView from './components/ConsumoLubricanteView';
 import RepuestoDanadoView from './components/RepuestoDanadoView';
+import MarcaMaquinaView from './components/MarcaMaquinaView';
 import ProveedorView from './components/ProveedorView';
 import RecepcionRepuestoView from './components/RecepcionRepuestoView';
 import EntregaRepuestoView from './components/EntregaRepuestoView';
@@ -240,6 +241,7 @@ function App() {
     'lubricantes': 'MENU_LUBRICANTES_CATALOGO',
     'consumos-lubricante': 'MENU_LUBRICANTES_CONSUMO',
     'repuestos-danados': 'MENU_REPUESTOS_DANADOS_CATALOGO',
+    'marcas-maquina': 'MENU_REPUESTOS_DANADOS_MARCA_MAQUINA',
     'unidades-repuesto': 'MENU_REPUESTOS_DANADOS_UNIDAD',
     'movimientos-repuesto': 'MENU_REPUESTOS_DANADOS_MOVIMIENTO',
     'existencias-repuesto': 'MENU_REPUESTOS_DANADOS_STOCK',
@@ -592,6 +594,7 @@ function App() {
           {currentView === 'lubricantes' && hasRouteAccess('lubricantes') && <LubricanteView />}
           {currentView === 'consumos-lubricante' && hasRouteAccess('consumos-lubricante') && <ConsumoLubricanteView />}
           {currentView === 'repuestos-danados' && hasRouteAccess('repuestos-danados') && <RepuestoDanadoView />}
+          {currentView === 'marcas-maquina' && hasRouteAccess('marcas-maquina') && <MarcaMaquinaView />}
           {currentView === 'unidades-repuesto' && hasRouteAccess('unidades-repuesto') && <UnidadRepuestoView />}
           {currentView === 'movimientos-repuesto' && hasRouteAccess('movimientos-repuesto') && (
             <MovimientoRepuestoView />

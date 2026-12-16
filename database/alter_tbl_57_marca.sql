@@ -1,0 +1,3 @@
+-- La marca del repuesto ya no es texto.
+-- Ejecute database/create_tbl_109_marca_maquina.sql en la base del ERP.
+-- Ese script crea tbl_109_marca_maquina y la columna idmarca_57.

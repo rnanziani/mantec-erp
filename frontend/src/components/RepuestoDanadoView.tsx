@@ -9,7 +9,15 @@ interface RepuestoDanado {
   idrepuestodanado_57: number;
   codigo_57?: string | null;
   nombre_57: string;
+  idmarca_57?: number | null;
+  marca_descripcion?: string | null;
   activo_57: boolean;
+}
+
+interface MarcaOpcion {
+  idmarca_maquina_109: number;
+  descripcion_109: string;
+  activo_109: boolean;
 }
 
 interface ApiResponse<T = unknown> {
@@ -19,7 +27,7 @@ interface ApiResponse<T = unknown> {
   error?: string;
 }
 
-const emptyForm = { codigo_57: '', nombre_57: '', activo_57: true };
+const emptyForm = { codigo_57: '', nombre_57: '', idmarca_57: '', activo_57: true };
 
 /** Primeras 3 letras A-Z. CALIPER SCANIA → CAL. */
 function prefijoDesdeNombre(nombre: string): string {
@@ -47,6 +55,7 @@ function sugerirCodigo(nombre: string, existentes: RepuestoDanado[]): string {
 const RepuestoDanadoView: React.FC = () => {
   const formRef = React.useRef<HTMLFormElement>(null);
   const [items, setItems] = useState<RepuestoDanado[]>([]);
+  const [marcas, setMarcas] = useState<MarcaOpcion[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [showForm, setShowForm] = useState(false);
@@ -65,6 +74,9 @@ const RepuestoDanadoView: React.FC = () => {
       const data: ApiResponse<RepuestoDanado[]> = await res.json();
       if (data.success && Array.isArray(data.data)) setItems(data.data);
       else setError(data.error || 'Error al cargar');
+      const marcasRes = await apiFetch(apiUrl('/marcas-maquina'));
+      const marcasData: ApiResponse<MarcaOpcion[]> = await marcasRes.json();
+      if (marcasData.success && Array.isArray(marcasData.data)) setMarcas(marcasData.data);
     } catch {
       setError('Error de conexión con el servidor');
     } finally {
@@ -82,6 +94,7 @@ const RepuestoDanadoView: React.FC = () => {
       if (!q) return true;
       return (
         t.nombre_57.toLowerCase().includes(q) ||
+        (t.marca_descripcion || '').toLowerCase().includes(q) ||
         (t.codigo_57 || '').toLowerCase().includes(q)
       );
     });
@@ -105,6 +118,7 @@ const RepuestoDanadoView: React.FC = () => {
     setForm({
       codigo_57: t.codigo_57 || '',
       nombre_57: t.nombre_57,
+      idmarca_57: t.idmarca_57 ? String(t.idmarca_57) : '',
       activo_57: t.activo_57,
     });
     setShowForm(true);
@@ -114,6 +128,10 @@ const RepuestoDanadoView: React.FC = () => {
     e.preventDefault();
     if (!form.nombre_57.trim()) {
       await showError('Validación', 'El nombre es requerido');
+      return;
+    }
+    if (!form.idmarca_57) {
+      await showError('Validación', 'La marca es requerida');
       return;
     }
     if (!editingId && prefijoDesdeNombre(form.nombre_57).length < 3) {
@@ -126,6 +144,7 @@ const RepuestoDanadoView: React.FC = () => {
     const payload = {
       codigo_57: editingId ? form.codigo_57.trim().toUpperCase() : sugerirCodigo(form.nombre_57, items),
       nombre_57: form.nombre_57.trim().toUpperCase(),
+      idmarca_57: Number(form.idmarca_57),
       descripcion_57: null,
       activo_57: form.activo_57,
     };
@@ -184,7 +203,7 @@ const RepuestoDanadoView: React.FC = () => {
         <div className="form-container">
           <h3>{editingId ? 'Editar repuesto' : 'Nuevo repuesto dañado'}</h3>
           <form ref={formRef} onSubmit={handleSubmit}>
-            <div className="form-row form-row-3">
+            <div className="form-row form-row-4">
               <div className="form-group">
                 <label htmlFor="nombre_57">Nombre *</label>
                 <input
@@ -226,6 +245,29 @@ const RepuestoDanadoView: React.FC = () => {
                 </small>
               </div>
               <div className="form-group">
+                <label htmlFor="idmarca_57">Marca *</label>
+                <select
+                  id="idmarca_57"
+                  className="form-input"
+                  required
+                  value={form.idmarca_57}
+                  onChange={(e) => setForm((p) => ({ ...p, idmarca_57: e.target.value }))}
+                  aria-describedby="marca-57-help"
+                >
+                  <option value="">Seleccione</option>
+                  {marcas
+                    .filter((m) => m.activo_109 || String(m.idmarca_maquina_109) === form.idmarca_57)
+                    .map((m) => (
+                      <option key={m.idmarca_maquina_109} value={m.idmarca_maquina_109}>
+                        {m.descripcion_109}{m.activo_109 ? '' : ' (inactiva)'}
+                      </option>
+                    ))}
+                </select>
+                <small id="marca-57-help" style={{ display: 'block', marginTop: 4, color: '#6b7280' }}>
+                  Volvo, Scania, M. Benz. Se mantienen en Marcas de máquina.
+                </small>
+              </div>
+              <div className="form-group">
                 <label htmlFor="estado_57">Estado *</label>
                 <select
                   id="estado_57"
@@ -251,7 +293,7 @@ const RepuestoDanadoView: React.FC = () => {
         <input
           type="search"
           className="form-input"
-          placeholder="🔍 BUSCAR POR CÓDIGO O NOMBRE..."
+          placeholder="🔍 BUSCAR POR CÓDIGO, NOMBRE O MARCA..."
           value={searchTerm}
           onChange={(e) => changeKeepingCaret(e, setSearchTerm)}
           aria-label="Buscar repuestos"
@@ -264,18 +306,20 @@ const RepuestoDanadoView: React.FC = () => {
             <tr>
               <th>Código</th>
               <th>Nombre</th>
+              <th>Marca</th>
               <th>Estado</th>
               <th>Acciones</th>
             </tr>
           </thead>
           <tbody>
             {pageItems.length === 0 ? (
-              <tr><td colSpan={4}>No hay registros</td></tr>
+              <tr><td colSpan={5}>No hay registros</td></tr>
             ) : (
               pageItems.map((t) => (
                 <tr key={t.idrepuestodanado_57}>
                   <td><strong>{t.codigo_57 || '-'}</strong></td>
                   <td>{t.nombre_57}</td>
+                  <td>{t.marca_descripcion || '—'}</td>
                   <td>{t.activo_57 ? 'Activo' : 'Inactivo'}</td>
                   <td className="actions">
                     <button type="button" className="btn-edit" onClick={() => startEdit(t)} aria-label="Editar">✏️</button>

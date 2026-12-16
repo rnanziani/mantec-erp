@@ -160,6 +160,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onNavigate, currentView }) => {
                 { id: 'reportes-expediente-repuesto', label: 'Reportes / garantía', icon: '📈', path: 'reportes-expediente-repuesto', permissionRequired: 'MENU_REPUESTOS_DANADOS_EXPEDIENTE_REPORTES' },
                 { id: 'rd-sec-mantenedores', label: 'Mantenedores', icon: '', isSection: true },
                 { id: 'repuestos-danados', label: 'Tipos (catálogo)', icon: '📦', path: 'repuestos-danados', permissionRequired: 'MENU_REPUESTOS_DANADOS_CATALOGO' },
+                { id: 'marcas-maquina', label: 'Marcas de máquina', icon: '🏷️', path: 'marcas-maquina', permissionRequired: 'MENU_REPUESTOS_DANADOS_MARCA_MAQUINA' },
                 { id: 'proveedores-reparacion', label: 'Proveedores', icon: '🏭', path: 'proveedores-reparacion', permissionRequired: 'MENU_REPUESTOS_DANADOS_PROVEEDOR' },
             ]
         },
