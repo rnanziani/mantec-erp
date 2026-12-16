@@ -12,6 +12,7 @@ import SearchableSelect from './shared/SearchableSelect';
 interface Alternador {
   id_alternador_19: number;
   cod_alternador_19: string;
+  folio_tarjeta_19?: string | null;
   id_marca_19: number;
   estado_ubicacion?: string;
   id_tipo_comp_alternador_19: number;
@@ -53,6 +54,7 @@ const AlternadoresView: React.FC = () => {
   const [estadoUbicacion, setEstadoUbicacion] = useState<string>('BODEGA');
   const [selectedTipoComp, setSelectedTipoComp] = useState<number>(1);
   const [observacion, setObservacion] = useState<string>('');
+  const [folioTarjeta, setFolioTarjeta] = useState<string>('');
   const [editingId, setEditingId] = useState<number | null>(null);
   const [showForm, setShowForm] = useState<boolean>(false);
 
@@ -143,7 +145,8 @@ const AlternadoresView: React.FC = () => {
         alt.marca_18?.toLowerCase().includes(searchTerm.toLowerCase()) ||
         alt.estado_ubicacion?.toLowerCase().includes(searchTerm.toLowerCase()) ||
         alt.tipo_comp_descripcion?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (alt.observacion_19 || '').toLowerCase().includes(searchTerm.toLowerCase());
+        (alt.observacion_19 || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+        (alt.folio_tarjeta_19 || '').toLowerCase().includes(searchTerm.toLowerCase());
       
       // Filtro por tipo de componente
       const matchesTipoComp = filterTipoComp === 0 || alt.id_tipo_comp_alternador_19 === filterTipoComp;
@@ -202,7 +205,8 @@ const AlternadoresView: React.FC = () => {
           id_marca_19: selectedMarca,
           estado_ubicacion: estadoUbicacion || 'BODEGA',
           id_tipo_comp_alternador_19: selectedTipoComp || 1,
-          observacion_19: observacion.trim() || null
+          observacion_19: observacion.trim() || null,
+          folio_tarjeta_19: folioTarjeta.trim() || null
         })
       });
 
@@ -214,6 +218,7 @@ const AlternadoresView: React.FC = () => {
         setEstadoUbicacion('BODEGA');
         setSelectedTipoComp(1);
         setObservacion('');
+        setFolioTarjeta('');
         setShowForm(false);
         await showSuccess('¡Éxito!', 'Alternador creado exitosamente');
       } else {
@@ -238,7 +243,8 @@ const AlternadoresView: React.FC = () => {
           id_marca_19: selectedMarca,
           estado_ubicacion: estadoUbicacion || 'BODEGA',
           id_tipo_comp_alternador_19: selectedTipoComp || 1,
-          observacion_19: observacion.trim() || null
+          observacion_19: observacion.trim() || null,
+          folio_tarjeta_19: folioTarjeta.trim() || null
         })
       });
 
@@ -250,6 +256,7 @@ const AlternadoresView: React.FC = () => {
         setEstadoUbicacion('BODEGA');
         setSelectedTipoComp(1);
         setObservacion('');
+        setFolioTarjeta('');
         setEditingId(null);
         setShowForm(false);
         await showSuccess('¡Éxito!', 'Alternador actualizado exitosamente');
@@ -292,6 +299,7 @@ const AlternadoresView: React.FC = () => {
     setEstadoUbicacion(alternador.estado_ubicacion || 'BODEGA');
     setSelectedTipoComp(alternador.id_tipo_comp_alternador_19 || 1);
     setObservacion(alternador.observacion_19 || '');
+    setFolioTarjeta(alternador.folio_tarjeta_19 || '');
     setShowForm(true);
     setError('');
   };
@@ -301,6 +309,7 @@ const AlternadoresView: React.FC = () => {
     setEstadoUbicacion('BODEGA');
     setSelectedTipoComp(1);
     setObservacion('');
+    setFolioTarjeta('');
     setEditingId(null);
     setShowForm(false);
     setError('');
@@ -311,6 +320,7 @@ const AlternadoresView: React.FC = () => {
     setEstadoUbicacion('BODEGA');
     setSelectedTipoComp(1);
     setObservacion('');
+    setFolioTarjeta('');
     setEditingId(null);
     setShowForm(true);
     setError('');
@@ -320,6 +330,7 @@ const AlternadoresView: React.FC = () => {
     const dataToExport = filteredAndSortedAlternadores.map(a => ({
       ID: a.id_alternador_19,
       Código: a.cod_alternador_19,
+      'Folio tarjeta': a.folio_tarjeta_19 || '',
       Marca: a.marca_18 || '',
       'Estado Ubicación': a.estado_ubicacion || 'BODEGA',
       'Tipo Componente': a.tipo_comp_descripcion || 'Tipo ' + (a.id_tipo_comp_alternador_19 || 1),
@@ -417,6 +428,22 @@ const AlternadoresView: React.FC = () => {
               </small>
             </div>
             <div className="form-group">
+              <label htmlFor="folio-tarjeta-alternador">Folio tarjeta</label>
+              <input
+                id="folio-tarjeta-alternador"
+                type="text"
+                className="form-input"
+                value={folioTarjeta}
+                onChange={(e) => setFolioTarjeta(e.target.value)}
+                placeholder="234107"
+                maxLength={20}
+                aria-describedby="folio-tarjeta-alternador-ayuda"
+              />
+              <small id="folio-tarjeta-alternador-ayuda" className="form-hint">
+                El número impreso en el talonario. El código del alternador lo sigue generando el sistema.
+              </small>
+            </div>
+            <div className="form-group">
               <label htmlFor="estadoUbicacion">Estado de Ubicación:</label>
               <input
                 id="estadoUbicacion"
@@ -509,6 +536,14 @@ const AlternadoresView: React.FC = () => {
                     CÓDIGO
                   </th>
                   <th
+                    onClick={() => handleSort('folio_tarjeta_19')}
+                    className={`sortable ${sortConfig.key === 'folio_tarjeta_19' ? (sortConfig.direction === 'asc' ? 'sort-asc' : 'sort-desc') : ''}`}
+                    scope="col"
+                    aria-sort={sortConfig.key === 'folio_tarjeta_19' ? (sortConfig.direction === 'asc' ? 'ascending' : 'descending') : undefined}
+                  >
+                    FOLIO TARJETA
+                  </th>
+                  <th
                     onClick={() => handleSort('marca_18')}
                     className={`sortable ${sortConfig.key === 'marca_18' ? (sortConfig.direction === 'asc' ? 'sort-asc' : 'sort-desc') : ''}`}
                     scope="col"
@@ -546,7 +581,7 @@ const AlternadoresView: React.FC = () => {
               <tbody>
                 {currentAlternadores.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="no-data">
+                    <td colSpan={8} className="no-data">
                       {searchTerm
                         ? `📋 No se encontraron alternadores con "${searchTerm}"`
                         : '📋 No hay alternadores registrados'
@@ -558,6 +593,7 @@ const AlternadoresView: React.FC = () => {
                     <tr key={alternador.id_alternador_19} className="fade-in">
                       <td>{alternador.id_alternador_19}</td>
                       <td className="codigo-alternador">{alternador.cod_alternador_19}</td>
+                      <td>{alternador.folio_tarjeta_19 || '—'}</td>
                       <td className="marca-name">{alternador.marca_18}</td>
                       <td className="estado-ubicacion">{alternador.estado_ubicacion || 'BODEGA'}</td>
                       <td className="tipo-comp">{alternador.tipo_comp_descripcion || 'Tipo ' + (alternador.id_tipo_comp_alternador_19 || 1)}</td>

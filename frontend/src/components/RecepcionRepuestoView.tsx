@@ -30,6 +30,7 @@ interface Maestro {
   responsable_nombre?: string;
   proveedor_nombre?: string;
   repuestos_resumen?: string | null;
+  folios_tarjeta?: string | null;
   estado_resumen?: string;
 }
 
@@ -39,6 +40,7 @@ interface DetalleLinea {
   cantidad_60: number;
   estado_60: string;
   observacion_60?: string;
+  folio_tarjeta_60?: string;
 }
 
 interface ApiResponse<T = unknown> {
@@ -89,6 +91,7 @@ const RecepcionRepuestoView: React.FC = () => {
   const [repuestoSel, setRepuestoSel] = useState('');
   const [cantidadSel, setCantidadSel] = useState('1');
   const [estadoSel, setEstadoSel] = useState('PENDIENTE');
+  const [folioSel, setFolioSel] = useState('');
 
   const API_URL = apiUrl('/recepciones-repuestos');
 
@@ -262,6 +265,7 @@ const RecepcionRepuestoView: React.FC = () => {
         (r.tecnico_nombre || '').toLowerCase().includes(q) ||
         (r.proveedor_nombre || '').toLowerCase().includes(q) ||
         (r.repuestos_resumen || '').toLowerCase().includes(q) ||
+        (r.folios_tarjeta || '').toLowerCase().includes(q) ||
         (r.responsable_nombre || '').toLowerCase().includes(q) ||
         String(r.idrecepcion_59).includes(q)
       );
@@ -320,35 +324,51 @@ const RecepcionRepuestoView: React.FC = () => {
     setRepuestoSel('');
     setCantidadSel('1');
     setEstadoSel('PENDIENTE');
+    setFolioSel('');
   };
 
   const addDetalle = () => {
     const idR = Number(repuestoSel);
     const cant = Number(cantidadSel);
+    const folio = folioSel.trim();
     if (!idR || !cant || cant < 1) {
       showError('Validación', 'Seleccione repuesto y cantidad válida');
+      return;
+    }
+    if (!folio) {
+      showError('Validación', 'Escriba el folio impreso en la tarjeta');
+      return;
+    }
+    if (folio.length > 20) {
+      showError('Validación', 'El folio de la tarjeta admite hasta 20 caracteres');
+      return;
+    }
+    if (detalles.some((d) => (d.folio_tarjeta_60 || '').trim() === folio)) {
+      showError('Validación', 'Ese folio de tarjeta ya está en el detalle');
       return;
     }
     if (detalles.some((d) => d.idrepuestodanado_60 === idR)) {
       setDetalles((prev) =>
         prev.map((d) =>
           d.idrepuestodanado_60 === idR
-            ? { ...d, cantidad_60: Number(d.cantidad_60 || 0) + cant }
+            ? { ...d, cantidad_60: Number(d.cantidad_60 || 0) + cant, folio_tarjeta_60: d.folio_tarjeta_60 || folio }
             : d
         )
       );
       setRepuestoSel('');
       setCantidadSel('1');
       setEstadoSel('PENDIENTE');
+      setFolioSel('');
       return;
     }
     setDetalles((prev) => [
       ...prev,
-      { idrepuestodanado_60: idR, cantidad_60: cant, estado_60: estadoSel, observacion_60: '' },
+      { idrepuestodanado_60: idR, cantidad_60: cant, estado_60: estadoSel, observacion_60: '', folio_tarjeta_60: folio },
     ]);
     setRepuestoSel('');
     setCantidadSel('1');
     setEstadoSel('PENDIENTE');
+    setFolioSel('');
   };
 
   const startEdit = async (id: number) => {
@@ -375,6 +395,7 @@ const RecepcionRepuestoView: React.FC = () => {
           cantidad_60: d.cantidad_60,
           estado_60: d.estado_60 || 'PENDIENTE',
           observacion_60: d.observacion_60 || '',
+          folio_tarjeta_60: d.folio_tarjeta_60 || '',
         }))
       );
       setShowForm(true);
@@ -397,6 +418,10 @@ const RecepcionRepuestoView: React.FC = () => {
       await showError('Validación', 'Cada línea debe tener cantidad mayor a 0');
       return;
     }
+    if (detalles.some((d) => !(d.folio_tarjeta_60 || '').trim())) {
+      await showError('Validación', 'Cada línea debe tener el folio de la tarjeta');
+      return;
+    }
     const payload = {
       idmaquina_59: Number(idMaquina),
       idtecnico_59: Number(idTecnico),
@@ -411,6 +436,7 @@ const RecepcionRepuestoView: React.FC = () => {
         cantidad_60: d.cantidad_60,
         estado_60: d.estado_60,
         observacion_60: d.observacion_60 || null,
+        folio_tarjeta_60: (d.folio_tarjeta_60 || '').trim(),
       })),
     };
     setSaving(true);
@@ -557,7 +583,22 @@ const RecepcionRepuestoView: React.FC = () => {
               {' '}<strong>4. Bodega → Máquina (instalado)</strong>.
               El técnico de cada acta queda en el historial del equipo.
             </p>
-            <div className="form-row form-row-3">
+            <div className="form-row form-row-4">
+              <div className="form-group">
+                <label htmlFor="folio-tarjeta">Folio tarjeta *</label>
+                <input
+                  id="folio-tarjeta"
+                  className="form-input"
+                  maxLength={20}
+                  value={folioSel}
+                  onChange={(e) => setFolioSel(e.target.value)}
+                  placeholder="234107"
+                  aria-describedby="folio-tarjeta-ayuda"
+                />
+                <small id="folio-tarjeta-ayuda" style={{ display: 'block', marginTop: 4, color: '#6b7280' }}>
+                  El número impreso en el talonario. El folio RRD lo pone el sistema al guardar.
+                </small>
+              </div>
               <div className="form-group">
                 <label htmlFor="repuesto">Repuesto</label>
                 <SearchableSelect
@@ -596,6 +637,7 @@ const RecepcionRepuestoView: React.FC = () => {
                 <thead>
                   <tr>
                     <th>Repuesto</th>
+                    <th>Folio tarjeta</th>
                     <th>Cant.</th>
                     <th>Estado</th>
                     <th>Obs.</th>
@@ -604,11 +646,23 @@ const RecepcionRepuestoView: React.FC = () => {
                 </thead>
                 <tbody>
                   {detalles.length === 0 ? (
-                    <tr><td colSpan={5}>Sin líneas</td></tr>
+                    <tr><td colSpan={6}>Sin líneas</td></tr>
                   ) : (
                     detalles.map((d, idx) => (
                       <tr key={`${d.idrepuestodanado_60}-${idx}`}>
                         <td>{nombreRepuesto(d.idrepuestodanado_60)}</td>
+                        <td>
+                          <input
+                            className="form-input"
+                            maxLength={20}
+                            value={d.folio_tarjeta_60 || ''}
+                            onChange={(e) => {
+                              const v = e.target.value;
+                              setDetalles((prev) => prev.map((x, i) => (i === idx ? { ...x, folio_tarjeta_60: v } : x)));
+                            }}
+                            aria-label={`Folio de tarjeta de ${nombreRepuesto(d.idrepuestodanado_60)}`}
+                          />
+                        </td>
                         <td>
                           <input
                             type="number"
@@ -781,6 +835,7 @@ const RecepcionRepuestoView: React.FC = () => {
             <tr>
               <th>ID</th>
               <th>Folio</th>
+              <th>Folio tarjeta</th>
               <th>Fecha</th>
               <th>Máquina</th>
               <th>Repuesto dañado</th>
@@ -793,7 +848,7 @@ const RecepcionRepuestoView: React.FC = () => {
           </thead>
           <tbody>
             {pageItems.length === 0 ? (
-              <tr><td colSpan={10}>No hay recepciones</td></tr>
+              <tr><td colSpan={11}>No hay recepciones</td></tr>
             ) : (
               pageItems.map((r) => (
                 <tr
@@ -802,6 +857,7 @@ const RecepcionRepuestoView: React.FC = () => {
                 >
                   <td>{r.idrecepcion_59}</td>
                   <td><strong>{r.folio_59 || '-'}</strong></td>
+                  <td>{r.folios_tarjeta || '—'}</td>
                   <td>{String(r.fecha_59).slice(0, 10)} {String(r.hora_59).slice(0, 5)}</td>
                   <td>{r.maquina_numinterno || r.idmaquina_59} — {r.maquina_descripcion || ''}</td>
                   <td>{r.repuestos_resumen || '—'}</td>

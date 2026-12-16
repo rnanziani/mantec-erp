@@ -6,6 +6,7 @@ const ALTERNADOR_SELECT = `
   SELECT
     a.id_alternador_19,
     a.cod_alternador_19,
+    a.folio_tarjeta_19,
     a.id_marca_19,
     a.estado_ubicacion,
     a.id_tipo_comp_alternador_19,
@@ -21,6 +22,25 @@ function normalizarObservacion(value: unknown): string | null {
   if (value == null) return null;
   const t = String(value).trim().toUpperCase();
   return t ? t.slice(0, 250) : null;
+}
+
+function folioTarjeta(value: unknown): { folio: string | null; error: string | null } {
+  if (value == null) return { folio: null, error: null };
+  const t = String(value).trim();
+  if (!t) return { folio: null, error: null };
+  if (t.length > 20) return { folio: null, error: 'El folio de la tarjeta admite hasta 20 caracteres' };
+  return { folio: t, error: null };
+}
+
+async function folioAlternadorLibre(folio: string, idExcluir?: number): Promise<boolean> {
+  const result = await pool.query(
+    `SELECT 1 FROM tbl_19_alternador
+     WHERE folio_tarjeta_19 = $1
+       AND ($2::int IS NULL OR id_alternador_19 <> $2)
+     LIMIT 1`,
+    [folio, idExcluir ?? null]
+  );
+  return (result.rowCount ?? 0) === 0;
 }
 
 /**
@@ -88,7 +108,7 @@ export const getAlternadorById = async (req: Request, res: Response): Promise<vo
  */
 export const createAlternador = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { id_marca_19, estado_ubicacion, id_tipo_comp_alternador_19, observacion_19 }: CreateAlternadorDTO = req.body;
+    const { id_marca_19, estado_ubicacion, id_tipo_comp_alternador_19, observacion_19, folio_tarjeta_19 }: CreateAlternadorDTO = req.body;
 
     // Validación
     if (!id_marca_19) {
@@ -129,17 +149,28 @@ export const createAlternador = async (req: Request, res: Response): Promise<voi
       }
     }
 
+    const folio = folioTarjeta(folio_tarjeta_19);
+    if (folio.error) {
+      res.status(400).json({ success: false, error: folio.error });
+      return;
+    }
+    if (folio.folio && !(await folioAlternadorLibre(folio.folio))) {
+      res.status(400).json({ success: false, error: 'Esa tarjeta ya está cargada' });
+      return;
+    }
+
     // Insertar alternador (el código se genera automáticamente por trigger)
     // Si estado_ubicacion o id_tipo_comp_alternador_19 no se proporcionan, se usan los defaults de la BD
     const result = await pool.query<Alternador>(
-      `INSERT INTO tbl_19_alternador (id_marca_19, estado_ubicacion, id_tipo_comp_alternador_19, observacion_19)
-       VALUES ($1, $2, $3, $4)
-       RETURNING id_alternador_19, cod_alternador_19, id_marca_19, estado_ubicacion, id_tipo_comp_alternador_19, observacion_19`,
+      `INSERT INTO tbl_19_alternador (id_marca_19, estado_ubicacion, id_tipo_comp_alternador_19, observacion_19, folio_tarjeta_19)
+       VALUES ($1, $2, $3, $4, $5)
+       RETURNING id_alternador_19, cod_alternador_19, folio_tarjeta_19, id_marca_19, estado_ubicacion, id_tipo_comp_alternador_19, observacion_19`,
       [
         id_marca_19,
         estado_ubicacion || 'BODEGA',
         id_tipo_comp_alternador_19 || 1,
         normalizarObservacion(observacion_19),
+        folio.folio,
       ]
     );
 
@@ -170,13 +201,14 @@ export const createAlternador = async (req: Request, res: Response): Promise<voi
 export const updateAlternador = async (req: Request, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
-    const { id_marca_19, estado_ubicacion, id_tipo_comp_alternador_19, observacion_19 }: UpdateAlternadorDTO = req.body;
+    const { id_marca_19, estado_ubicacion, id_tipo_comp_alternador_19, observacion_19, folio_tarjeta_19 }: UpdateAlternadorDTO = req.body;
 
     if (
       !id_marca_19 &&
       estado_ubicacion === undefined &&
       id_tipo_comp_alternador_19 === undefined &&
-      observacion_19 === undefined
+      observacion_19 === undefined &&
+      folio_tarjeta_19 === undefined
     ) {
       res.status(400).json({
         success: false,
@@ -243,6 +275,21 @@ export const updateAlternador = async (req: Request, res: Response): Promise<voi
     if (observacion_19 !== undefined) {
       updates.push(`observacion_19 = $${paramIndex}`);
       values.push(normalizarObservacion(observacion_19));
+      paramIndex++;
+    }
+
+    if (folio_tarjeta_19 !== undefined) {
+      const folio = folioTarjeta(folio_tarjeta_19);
+      if (folio.error) {
+        res.status(400).json({ success: false, error: folio.error });
+        return;
+      }
+      if (folio.folio && !(await folioAlternadorLibre(folio.folio, Number(id)))) {
+        res.status(400).json({ success: false, error: 'Esa tarjeta ya está cargada' });
+        return;
+      }
+      updates.push(`folio_tarjeta_19 = $${paramIndex}`);
+      values.push(folio.folio);
       paramIndex++;
     }
 

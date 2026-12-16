@@ -50,6 +50,12 @@ const MAESTRO_SELECT = `
       WHERE d.idrecepcion_60 = m.idrecepcion_59
     ) AS repuestos_resumen,
     (
+      SELECT string_agg(d.folio_tarjeta_60, ' | ' ORDER BY d.iddetalle_60)
+      FROM ${TABLA_D} d
+      WHERE d.idrecepcion_60 = m.idrecepcion_59
+        AND d.folio_tarjeta_60 IS NOT NULL
+    ) AS folios_tarjeta,
+    (
       SELECT CASE
         WHEN COUNT(*) = 0 THEN 'PENDIENTE'
         WHEN COUNT(*) FILTER (WHERE d.estado_60 = 'PENDIENTE') > 0 THEN 'PENDIENTE'
@@ -76,6 +82,7 @@ const DETALLE_SELECT = `
     d.cantidad_60,
     d.estado_60,
     d.observacion_60,
+    d.folio_tarjeta_60,
     d.creado_en,
     d.actualizado_en,
     rd.codigo_57 AS repuesto_codigo,
@@ -84,17 +91,35 @@ const DETALLE_SELECT = `
   INNER JOIN tbl_57_repuesto_danado rd ON d.idrepuestodanado_60 = rd.idrepuestodanado_57
 `;
 
+function folioTarjeta(value: unknown): string | null {
+  if (value == null) return null;
+  const t = String(value).trim();
+  return t || null;
+}
+
+function esFolioTarjetaRepetido(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return false;
+  const pg = error as { code?: string; constraint?: string };
+  return pg.code === '23505' && pg.constraint === 'uk_tbl_60_folio_tarjeta';
+}
+
 function validarDetalles(
   detalles: CreateMaestroRecepcionRepuestoDTO['detalles']
 ): string | null {
   if (!detalles?.length) return 'Debe agregar al menos un repuesto en el detalle';
   const seen = new Set<number>();
+  const folios = new Set<string>();
   for (const d of detalles) {
     if (!d.idrepuestodanado_60) return 'Cada línea debe tener un repuesto dañado';
     if (seen.has(d.idrepuestodanado_60)) {
       return 'No se puede repetir el mismo repuesto en el detalle';
     }
     seen.add(d.idrepuestodanado_60);
+    const folio = folioTarjeta(d.folio_tarjeta_60);
+    if (!folio) return 'Cada línea debe tener el folio de la tarjeta';
+    if (folio.length > 20) return 'El folio de la tarjeta admite hasta 20 caracteres';
+    if (folios.has(folio)) return 'No se puede repetir el mismo folio de tarjeta en el detalle';
+    folios.add(folio);
     if (!d.cantidad_60 || d.cantidad_60 < 1) return 'La cantidad debe ser mayor a 0';
     const estado = String(d.estado_60 || 'PENDIENTE').toUpperCase();
     if (!ESTADOS.has(estado)) {
@@ -207,14 +232,15 @@ export const createRecepcion = async (req: Request, res: Response): Promise<void
     for (const d of body.detalles) {
       await client.query(
         `INSERT INTO ${TABLA_D} (
-          idrecepcion_60, idrepuestodanado_60, cantidad_60, estado_60, observacion_60
-        ) VALUES ($1, $2, $3, $4, $5)`,
+          idrecepcion_60, idrepuestodanado_60, cantidad_60, estado_60, observacion_60, folio_tarjeta_60
+        ) VALUES ($1, $2, $3, $4, $5, $6)`,
         [
           idMaestro,
           d.idrepuestodanado_60,
           d.cantidad_60,
           String(d.estado_60 || 'PENDIENTE').toUpperCase(),
           d.observacion_60?.trim() || null,
+          folioTarjeta(d.folio_tarjeta_60),
         ]
       );
     }
@@ -231,6 +257,10 @@ export const createRecepcion = async (req: Request, res: Response): Promise<void
     });
   } catch (error) {
     await client.query('ROLLBACK');
+    if (esFolioTarjetaRepetido(error)) {
+      res.status(400).json({ success: false, error: 'Esa tarjeta ya está cargada' });
+      return;
+    }
     res.status(500).json({
       success: false,
       error: 'Error al crear la recepción',
@@ -301,6 +331,7 @@ export const updateRecepcion = async (req: Request, res: Response): Promise<void
       for (const d of body.detalles) {
         const estado = String(d.estado_60 || 'PENDIENTE').toUpperCase();
         const obs = d.observacion_60?.trim() || null;
+        const folio = folioTarjeta(d.folio_tarjeta_60);
         const existente =
           (d.iddetalle_60
             ? actuales.rows.find((r) => r.iddetalle_60 === Number(d.iddetalle_60))
@@ -316,18 +347,19 @@ export const updateRecepcion = async (req: Request, res: Response): Promise<void
               cantidad_60 = $2,
               estado_60 = $3,
               observacion_60 = $4,
+              folio_tarjeta_60 = $5,
               actualizado_en = CURRENT_TIMESTAMP
-             WHERE iddetalle_60 = $5 AND idrecepcion_60 = $6`,
-            [d.idrepuestodanado_60, d.cantidad_60, estado, obs, existente.iddetalle_60, id]
+             WHERE iddetalle_60 = $6 AND idrecepcion_60 = $7`,
+            [d.idrepuestodanado_60, d.cantidad_60, estado, obs, folio, existente.iddetalle_60, id]
           );
           keepIds.add(existente.iddetalle_60);
         } else {
           const inserted = await client.query<{ iddetalle_60: number }>(
             `INSERT INTO ${TABLA_D} (
-              idrecepcion_60, idrepuestodanado_60, cantidad_60, estado_60, observacion_60
-            ) VALUES ($1, $2, $3, $4, $5)
+              idrecepcion_60, idrepuestodanado_60, cantidad_60, estado_60, observacion_60, folio_tarjeta_60
+            ) VALUES ($1, $2, $3, $4, $5, $6)
             RETURNING iddetalle_60`,
-            [id, d.idrepuestodanado_60, d.cantidad_60, estado, obs]
+            [id, d.idrepuestodanado_60, d.cantidad_60, estado, obs, folio]
           );
           keepIds.add(inserted.rows[0].iddetalle_60);
         }
@@ -365,6 +397,10 @@ export const updateRecepcion = async (req: Request, res: Response): Promise<void
     });
   } catch (error) {
     await client.query('ROLLBACK');
+    if (esFolioTarjetaRepetido(error)) {
+      res.status(400).json({ success: false, error: 'Esa tarjeta ya está cargada' });
+      return;
+    }
     res.status(500).json({
       success: false,
       error: 'Error al actualizar la recepción',

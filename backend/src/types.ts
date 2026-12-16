@@ -54,6 +54,7 @@ export interface UpdateTipoCompAlternadorDTO {
 export interface Alternador {
   id_alternador_19: number;
   cod_alternador_19: string;
+  folio_tarjeta_19?: string | null;
   id_marca_19: number;
   estado_ubicacion?: string; // Estado de ubicación (default: 'BODEGA')
   id_tipo_comp_alternador_19: number; // Tipo de componente (default: 1)
@@ -71,6 +72,7 @@ export interface CreateAlternadorDTO {
   estado_ubicacion?: string; // Opcional, default: 'BODEGA'
   id_tipo_comp_alternador_19?: number; // Opcional, default: 1
   observacion_19?: string | null;
+  folio_tarjeta_19?: string | null;
 }
 
 /**
@@ -81,6 +83,7 @@ export interface UpdateAlternadorDTO {
   estado_ubicacion?: string;
   id_tipo_comp_alternador_19?: number;
   observacion_19?: string | null;
+  folio_tarjeta_19?: string | null;
 }
 
 /**
@@ -1842,6 +1845,8 @@ export interface MaestroRecepcionRepuesto {
   proveedor_nombre?: string;
   /** Resumen de líneas de detalle (código + nombre + cantidad) */
   repuestos_resumen?: string | null;
+  /** Folios de tarjeta de las líneas, separados por " | " */
+  folios_tarjeta?: string | null;
 }
 
 /** Detalle recepción — tbl_60_d_recepcion_repuesto */
@@ -1852,6 +1857,7 @@ export interface DetalleRecepcionRepuesto {
   cantidad_60: number;
   estado_60: string;
   observacion_60?: string | null;
+  folio_tarjeta_60?: string | null;
   creado_en?: string | Date;
   actualizado_en?: string | Date;
   repuesto_codigo?: string;
@@ -1872,6 +1878,7 @@ export interface CreateMaestroRecepcionRepuestoDTO {
     cantidad_60: number;
     estado_60?: string;
     observacion_60?: string | null;
+    folio_tarjeta_60?: string | null;
   }>;
 }
 
