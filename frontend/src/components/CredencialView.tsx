@@ -3,7 +3,8 @@ import './BodegaView.css';
 import './CredencialView.css';
 import SearchableSelect from './shared/SearchableSelect';
 import { apiFetch } from '../lib/apiClient';
-import { formatRut } from '../utils/rutValidator';
+import QRCode from 'qrcode';
+import { formatRut, validateRut } from '../utils/rutValidator';
 import { showError } from '../utils/swal';
 
 const LOGO = '/credencial/logo-transantin.png';
@@ -93,6 +94,31 @@ const CARD_CSS = `
   display: flex;
   flex-direction: column;
   justify-content: center;
+}
+.credential-qr {
+  width: 22mm;
+  height: 22mm;
+  flex: none;
+  align-self: center;
+  margin-left: auto;
+  background: #ffffff;
+}
+.credential-qr img {
+  width: 22mm;
+  height: 22mm;
+  display: block;
+}
+.credential-qr span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22mm;
+  height: 22mm;
+  box-sizing: border-box;
+  border: 0.25mm dashed #b7c5d6;
+  border-radius: 1.2mm;
+  color: #6b7c90;
+  font-size: 2.6mm;
 }
 .credential-last {
   margin: 0;
@@ -221,6 +247,7 @@ const CredencialView: React.FC = () => {
   const [vence, setVence] = useState('');
   const [pase, setPase] = useState<(typeof PASES)[number]['value']>('PASE LIBERADO');
   const [foto, setFoto] = useState('');
+  const [qrSrc, setQrSrc] = useState('');
 
   useEffect(() => {
     let vivo = true;
@@ -268,6 +295,28 @@ const CredencialView: React.FC = () => {
   );
 
   const cargoVisible = cargos.find((c) => String(c.idcargo_14) === idCargo)?.cargo_14 || '';
+
+  useEffect(() => {
+    if (!validateRut(rut)) {
+      setQrSrc('');
+      return;
+    }
+    let vivo = true;
+    const texto = formatRut(rut);
+    QRCode.toDataURL(texto, {
+      errorCorrectionLevel: 'M',
+      margin: 4,
+      width: 280,
+      color: { dark: '#000000', light: '#ffffff' },
+    }).then((url) => {
+      if (vivo) setQrSrc(url);
+    }).catch(() => {
+      if (vivo) setQrSrc('');
+    });
+    return () => {
+      vivo = false;
+    };
+  }, [rut]);
 
   const elegirTrabajador = (value: string) => {
     setIdTrabajador(value);
@@ -385,6 +434,7 @@ const CredencialView: React.FC = () => {
         La Zebra ZXP Series 1 imprime esta tarjeta por el driver de Windows. En el cuadro de
         impresión elige esa impresora, papel CR80 (85,6 × 54 mm), márgenes en 0, escala 100 %
         y gráficos de fondo activados. La foto no se guarda: queda solo en esta pantalla.
+        El cuadro de la derecha es un QR de 22 mm con el RUT, para leerlo con un lector.
       </p>
 
       <div className="credential-layout">
@@ -528,6 +578,13 @@ const CredencialView: React.FC = () => {
                       {fechaVisible(vence)}
                     </div>
                   </div>
+                </div>
+                <div className="credential-qr">
+                  {qrSrc ? (
+                    <img src={qrSrc} alt={`Código QR del RUT ${formatRut(rut)}`} />
+                  ) : (
+                    <span>QR</span>
+                  )}
                 </div>
               </div>
               <footer className="credential-foot" />
