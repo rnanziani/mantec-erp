@@ -23,6 +23,7 @@ interface Transaccion {
   fecha_28: string;
   hora_28: string;
   observacion_28?: string | null;
+  folio_tarjeta_19?: string | null;
   created_at: string;
   updated_at: string;
   cod_alternador_19?: string;
@@ -42,6 +43,7 @@ interface Transaccion {
 interface Alternador {
   id_alternador_19: number;
   cod_alternador_19: string;
+  folio_tarjeta_19?: string | null;
   marca_18?: string;
   observacion_19?: string | null;
 }
@@ -122,6 +124,7 @@ const TransaccionView: React.FC = () => {
   const [fecha, setFecha] = useState<string>(new Date().toISOString().split('T')[0]);
   const [hora, setHora] = useState<string>(new Date().toTimeString().split(' ')[0].substring(0, 5));
   const [observacion, setObservacion] = useState<string>('');
+  const [folioTarjeta, setFolioTarjeta] = useState<string>('');
 
   // Estados para el modal de reporte
   const [showReportModal, setShowReportModal] = useState<boolean>(false);
@@ -439,9 +442,11 @@ const TransaccionView: React.FC = () => {
     setIdAlternador(id);
     if (!id) {
       setStockHint('');
+      setFolioTarjeta('');
       return;
     }
     const alt = alternadores.find((a) => String(a.id_alternador_19) === id);
+    setFolioTarjeta(alt?.folio_tarjeta_19 || '');
     if (!alt) {
       setStockHint('');
       return;
@@ -522,6 +527,7 @@ const TransaccionView: React.FC = () => {
         t.tipo_codigo?.toLowerCase().includes(lowerFiltro) ||
         t.tecnico_nombre?.toLowerCase().includes(lowerFiltro) ||
         t.maquina_numinterno?.toLowerCase().includes(lowerFiltro) ||
+        (t.folio_tarjeta_19 || '').toLowerCase().includes(lowerFiltro) ||
         t.maquina_ppu?.toLowerCase().includes(lowerFiltro) ||
         (t.observacion_28 || '').toLowerCase().includes(lowerFiltro) ||
         t.id_transaccion_28.toString().includes(filtro.trim())
@@ -609,7 +615,8 @@ const TransaccionView: React.FC = () => {
           id_maquina_28: idMaquina ? parseInt(idMaquina) : undefined,
           fecha_28: fecha || undefined,
           hora_28: hora || undefined,
-          observacion_28: observacion.trim() || null
+          observacion_28: observacion.trim() || null,
+          folio_tarjeta_19: folioTarjeta.trim() || null
         })
       });
 
@@ -661,7 +668,8 @@ const TransaccionView: React.FC = () => {
           id_maquina_28: idMaquina ? parseInt(idMaquina) : null,
           fecha_28: fecha || undefined,
           hora_28: hora || undefined,
-          observacion_28: observacion.trim() || null
+          observacion_28: observacion.trim() || null,
+          folio_tarjeta_19: folioTarjeta.trim() || null
         })
       });
 
@@ -698,6 +706,7 @@ const TransaccionView: React.FC = () => {
     );
     setHora(transaccion.hora_28 ? String(transaccion.hora_28).slice(0, 5) : '');
     setObservacion(transaccion.observacion_28 || '');
+    setFolioTarjeta(transaccion.folio_tarjeta_19 || '');
     setStockHint('');
 
     setShowForm(true);
@@ -739,6 +748,7 @@ const TransaccionView: React.FC = () => {
     setFecha(new Date().toISOString().split('T')[0]);
     setHora(new Date().toTimeString().split(' ')[0].substring(0, 5));
     setObservacion('');
+    setFolioTarjeta('');
     setStockHint('');
     setEditingId(null);
     setShowForm(false);
@@ -882,6 +892,7 @@ const TransaccionView: React.FC = () => {
         Técnico: t.tecnico_nombre || '',
         Máquina: [t.maquina_numinterno, t.maquina_ppu ? `(${t.maquina_ppu})` : ''].filter(Boolean).join(' '),
         'Tipo componente': t.tipo_comp_descripcion || '',
+        'Folio tarjeta': t.folio_tarjeta_19 || '',
         Observación: t.observacion_28 || '',
       })),
       `transacciones-${desde}-${hasta}`,
@@ -918,6 +929,7 @@ const TransaccionView: React.FC = () => {
         Valor: t.precio_insumo == null || Number.isNaN(Number(t.precio_insumo))
           ? ''
           : Number(t.precio_insumo),
+        'Folio tarjeta': t.folio_tarjeta_19 || '',
         Observación: t.observacion_28 || '',
       })),
       `transacciones-${reportFechaDesde || 'reporte'}-${reportFechaHasta || ''}`.replace(/-+$/, ''),
@@ -1088,6 +1100,23 @@ const TransaccionView: React.FC = () => {
                   {origenEsMaquina
                     ? 'Origen Máquina: elija de qué bus baja el alternador'
                     : 'Tip: escriba patente o número interno; la máquina es opcional si no baja de un bus'}
+                </small>
+              </div>
+
+              <div className="form-group">
+                <label htmlFor="folio-tarjeta-movimiento">Folio tarjeta</label>
+                <input
+                  id="folio-tarjeta-movimiento"
+                  type="text"
+                  value={folioTarjeta}
+                  onChange={(e) => setFolioTarjeta(e.target.value)}
+                  placeholder="234107"
+                  maxLength={20}
+                  aria-describedby="folio-tarjeta-movimiento-hint"
+                  style={{ width: '100%', padding: '8px 12px', borderRadius: '4px', border: '1px solid #ced4da', fontSize: '14px' }}
+                />
+                <small id="folio-tarjeta-movimiento-hint" style={{ color: '#6c757d', fontSize: '0.85em', display: 'block', marginTop: '5px' }}>
+                  El número impreso en el talonario. Queda en la ficha del alternador, no en la observación.
                 </small>
               </div>
             </div>
@@ -1384,6 +1413,7 @@ const TransaccionView: React.FC = () => {
                     <th style={{ padding: '10px', textAlign: 'center', border: '1px solid #ddd', width: '60px', minWidth: '60px' }}>Fecha</th>
                     <th style={{ padding: '10px', textAlign: 'center', border: '1px solid #ddd', width: '60px', minWidth: '60px' }}>Hora</th>
                     <th style={{ padding: '10px', textAlign: 'center', border: '1px solid #ddd', width: '60px', minWidth: '60px' }}>Alternador</th>
+                    <th style={{ padding: '10px', textAlign: 'center', border: '1px solid #ddd', width: '80px', minWidth: '80px' }}>Folio tarjeta</th>
                     <th style={{ padding: '10px', textAlign: 'left', border: '1px solid #ddd', width: '80px', minWidth: '80px' }}>Marca</th>
                     <th style={{ padding: '10px', textAlign: 'left', border: '1px solid #ddd', width: '90px', minWidth: '90px' }}>Origen</th>
                     <th style={{ padding: '10px', textAlign: 'left', border: '1px solid #ddd', width: '90px', minWidth: '90px' }}>Destino</th>
@@ -1398,7 +1428,7 @@ const TransaccionView: React.FC = () => {
                 <tbody>
                   {previewData.length === 0 ? (
                     <tr>
-                      <td colSpan={13} style={{ padding: '20px', textAlign: 'center', color: '#999' }}>
+                      <td colSpan={14} style={{ padding: '20px', textAlign: 'center', color: '#999' }}>
                         No hay transacciones para mostrar
                       </td>
                     </tr>
@@ -1420,6 +1450,7 @@ const TransaccionView: React.FC = () => {
                           <td style={{ padding: '8px', textAlign: 'center', border: '1px solid #ddd', fontWeight: 'bold', width: '80px' }}>
                             {t.cod_alternador_19 || 'N/A'}
                           </td>
+                          <td style={{ padding: '8px', textAlign: 'center', border: '1px solid #ddd', width: '80px' }}>{t.folio_tarjeta_19 || '—'}</td>
                           <td style={{ padding: '8px', textAlign: 'left', border: '1px solid #ddd', width: '100px' }}>{t.marca_18 || 'N/A'}</td>
                           <td style={{ padding: '8px', textAlign: 'left', border: '1px solid #ddd', width: '120px' }}>{t.ubicacion_origen_descripcion || 'N/A'}</td>
                           <td style={{ padding: '8px', textAlign: 'left', border: '1px solid #ddd', width: '120px' }}>{t.ubicacion_destino_descripcion || 'N/A'}</td>
@@ -1550,7 +1581,7 @@ const TransaccionView: React.FC = () => {
               <input
                 id="filtro-texto"
                 type="search"
-                placeholder="Buscar origen, destino, observación..."
+                placeholder="Buscar origen, destino, folio de tarjeta..."
                 value={filtro}
                 onChange={(e) => setFiltro(e.target.value)}
                 aria-label="Búsqueda libre de transacciones"
@@ -1590,6 +1621,9 @@ const TransaccionView: React.FC = () => {
               <th onClick={() => handleSort('cod_alternador_19')} style={{ cursor: 'pointer' }}>
                 Alternador {getSortIndicator('cod_alternador_19')}
               </th>
+              <th onClick={() => handleSort('folio_tarjeta_19')} style={{ cursor: 'pointer' }}>
+                Folio tarjeta {getSortIndicator('folio_tarjeta_19')}
+              </th>
               <th onClick={() => handleSort('marca_18')} style={{ cursor: 'pointer' }}>
                 Marca {getSortIndicator('marca_18')}
               </th>
@@ -1619,10 +1653,10 @@ const TransaccionView: React.FC = () => {
           </thead>
           <tbody>
             {loading && transacciones.length === 0 ? (
-              <tr><td colSpan={13}>Cargando...</td></tr>
+              <tr><td colSpan={14}>Cargando...</td></tr>
             ) : processedTransacciones.length === 0 ? (
               <tr>
-                <td colSpan={13}>
+                <td colSpan={14}>
                   {hayFiltrosActivos
                     ? 'No hay transacciones con esos filtros'
                     : 'No hay transacciones registradas'}
@@ -1643,6 +1677,7 @@ const TransaccionView: React.FC = () => {
                   </td>
                   <td>{transaccion.hora_28 || 'N/A'}</td>
                   <td><strong>{transaccion.cod_alternador_19 || 'N/A'}</strong></td>
+                  <td>{transaccion.folio_tarjeta_19 || '—'}</td>
                   <td>{transaccion.marca_18 || 'N/A'}</td>
                   <td>{transaccion.ubicacion_origen_descripcion || 'N/A'}</td>
                   <td>{transaccion.ubicacion_destino_descripcion || 'N/A'}</td>

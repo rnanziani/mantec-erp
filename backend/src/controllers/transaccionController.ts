@@ -4,6 +4,43 @@ import { Transaccion, CreateTransaccionDTO, UpdateTransaccionDTO, ApiResponse } 
 import PdfPrinter from 'pdfmake';
 import type { PdfDocumentDefinition } from '../utils/pdfTypes.js';
 
+function folioTarjetaMovimiento(value: unknown): { folio: string | null; error: string | null } {
+  if (value == null) return { folio: null, error: null };
+  const t = String(value).trim();
+  if (!t) return { folio: null, error: null };
+  if (t.length > 20) return { folio: null, error: 'El folio de la tarjeta admite hasta 20 caracteres' };
+  return { folio: t, error: null };
+}
+
+async function guardarFolioEnAlternador(
+  idAlternador: number,
+  value: unknown,
+  res: Response
+): Promise<boolean> {
+  const folio = folioTarjetaMovimiento(value);
+  if (folio.error) {
+    res.status(400).json({ success: false, error: folio.error });
+    return false;
+  }
+  if (folio.folio) {
+    const dup = await pool.query(
+      `SELECT 1 FROM tbl_19_alternador
+       WHERE folio_tarjeta_19 = $1 AND id_alternador_19 <> $2
+       LIMIT 1`,
+      [folio.folio, idAlternador]
+    );
+    if ((dup.rowCount ?? 0) > 0) {
+      res.status(400).json({ success: false, error: 'Esa tarjeta ya está cargada' });
+      return false;
+    }
+  }
+  await pool.query(
+    `UPDATE tbl_19_alternador SET folio_tarjeta_19 = $1 WHERE id_alternador_19 = $2`,
+    [folio.folio, idAlternador]
+  );
+  return true;
+}
+
 function normalizarObservacionMovimiento(value: unknown): string | null {
   if (value == null) return null;
   const t = String(value).trim().toUpperCase();
@@ -93,6 +130,7 @@ export const getAllTransacciones = async (req: Request, res: Response): Promise<
         t.created_at,
         t.updated_at,
         a.cod_alternador_19,
+        a.folio_tarjeta_19,
         m.marca_18,
         uo.descripcion_27 AS ubicacion_origen_descripcion,
         ud.descripcion_27 AS ubicacion_destino_descripcion,
@@ -155,6 +193,7 @@ export const getTransaccionById = async (req: Request, res: Response): Promise<v
         t.created_at,
         t.updated_at,
         a.cod_alternador_19,
+        a.folio_tarjeta_19,
         m.marca_18,
         uo.descripcion_27 AS ubicacion_origen_descripcion,
         ud.descripcion_27 AS ubicacion_destino_descripcion,
@@ -220,7 +259,8 @@ export const createTransaccion = async (req: Request, res: Response): Promise<vo
       id_maquina_28,
       fecha_28, 
       hora_28,
-      observacion_28
+      observacion_28,
+      folio_tarjeta_19
     }: CreateTransaccionDTO = req.body;
 
     // Validación
@@ -397,6 +437,12 @@ export const createTransaccion = async (req: Request, res: Response): Promise<vo
     const fecha = fecha_28 || new Date().toISOString().split('T')[0];
     const hora = hora_28 || new Date().toTimeString().split(' ')[0].substring(0, 5);
 
+    if (folio_tarjeta_19 !== undefined) {
+      if (!(await guardarFolioEnAlternador(id_alternador_28, folio_tarjeta_19, res))) {
+        return;
+      }
+    }
+
     const query = `
       INSERT INTO tbl_28_transaccion (
         id_alternador_28, 
@@ -489,7 +535,8 @@ export const updateTransaccion = async (req: Request, res: Response): Promise<vo
       id_maquina_28,
       fecha_28, 
       hora_28,
-      observacion_28
+      observacion_28,
+      folio_tarjeta_19
     }: UpdateTransaccionDTO = req.body;
 
     // Validar que origen y destino sean diferentes si ambos están presentes
@@ -500,6 +547,24 @@ export const updateTransaccion = async (req: Request, res: Response): Promise<vo
           error: 'La ubicación de origen y destino deben ser diferentes'
         };
         res.status(400).json(response);
+        return;
+      }
+    }
+
+    if (folio_tarjeta_19 !== undefined) {
+      let idAlt = id_alternador_28;
+      if (!idAlt) {
+        const actual = await pool.query<{ id_alternador_28: number }>(
+          `SELECT id_alternador_28 FROM tbl_28_transaccion WHERE id_transaccion_28 = $1`,
+          [id]
+        );
+        idAlt = actual.rows[0]?.id_alternador_28;
+      }
+      if (!idAlt) {
+        res.status(404).json({ success: false, error: 'Transacción no encontrada' });
+        return;
+      }
+      if (!(await guardarFolioEnAlternador(idAlt, folio_tarjeta_19, res))) {
         return;
       }
     }
@@ -665,6 +730,7 @@ export const getTransaccionesFiltradas = async (req: Request, res: Response): Pr
         t.created_at,
         t.updated_at,
         a.cod_alternador_19,
+        a.folio_tarjeta_19,
         m.marca_18,
         uo.descripcion_27 AS ubicacion_origen_descripcion,
         ud.descripcion_27 AS ubicacion_destino_descripcion,
@@ -786,6 +852,7 @@ export const generarReportePDF = async (req: Request, res: Response): Promise<vo
         t.hora_28,
         t.observacion_28,
         a.cod_alternador_19,
+        a.folio_tarjeta_19,
         m.marca_18,
         uo.descripcion_27 AS ubicacion_origen_descripcion,
         ud.descripcion_27 AS ubicacion_destino_descripcion,
