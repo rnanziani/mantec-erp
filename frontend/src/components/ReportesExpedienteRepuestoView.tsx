@@ -79,6 +79,7 @@ interface Garantia {
 
 interface ExpedienteListado {
   folio_86?: string;
+  folio_tarjeta_86?: string | null;
   estado_86?: string;
   idmaquina_86?: number;
   idrepuestodanado_86?: number;
@@ -325,6 +326,7 @@ const ReportesExpedienteRepuestoView: React.FC = () => {
       exportToExcel(
         listado.map((r) => ({
           Folio: r.folio_86,
+          Tarjeta: r.folio_tarjeta_86 || '',
           Estado: ESTADOS[r.estado_86 || ''] || r.estado_86,
           Máquina: [r.maquina_numinterno, r.maquina_ppu].filter(Boolean).join(' '),
           Repuesto: `${r.repuesto_codigo || ''} ${r.repuesto_nombre || ''}`.trim(),
@@ -591,6 +593,7 @@ const ReportesExpedienteRepuestoView: React.FC = () => {
               <thead>
                 <tr>
                   <th>Folio</th>
+                  <th>Tarjeta</th>
                   <th>Estado</th>
                   <th>Máquina</th>
                   <th>Repuesto</th>
@@ -603,13 +606,14 @@ const ReportesExpedienteRepuestoView: React.FC = () => {
               </thead>
               <tbody>
                 {loading ? (
-                  <tr><td colSpan={9}>Cargando...</td></tr>
+                  <tr><td colSpan={10}>Cargando...</td></tr>
                 ) : listado.length === 0 ? (
-                  <tr><td colSpan={9}>Sin expedientes para esos filtros.</td></tr>
+                  <tr><td colSpan={10}>Sin expedientes para esos filtros.</td></tr>
                 ) : (
                   listado.map((r) => (
                     <tr key={r.folio_86}>
                       <td>{r.folio_86}</td>
+                      <td>{r.folio_tarjeta_86 || '—'}</td>
                       <td>{ESTADOS[r.estado_86 || ''] || r.estado_86}</td>
                       <td>{[r.maquina_numinterno, r.maquina_ppu].filter(Boolean).join(' ')}</td>
                       <td>{r.repuesto_codigo ? `${r.repuesto_codigo} — ` : ''}{r.repuesto_nombre}</td>

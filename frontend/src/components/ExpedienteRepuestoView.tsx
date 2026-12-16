@@ -42,6 +42,7 @@ function textoEstado(estado: string, disponible?: number | null) {
 interface Expediente {
   idexpediente_86: number;
   folio_86?: string;
+  folio_tarjeta_86?: string | null;
   estado_86: Estado;
   idmaquina_86: number;
   idtecnico_86: number;
@@ -182,6 +183,7 @@ const ExpedienteRepuestoView: React.FC = () => {
   const [fechaRecepcion, setFechaRecepcion] = useState(hoyISO());
   const [hora, setHora] = useState(horaNow());
   const [observacion, setObservacion] = useState('');
+  const [folioTarjeta, setFolioTarjeta] = useState('');
   const [estado, setEstado] = useState<Estado>('MAQUINA_A_BODEGA');
   const [estadoGuardado, setEstadoGuardado] = useState<Estado>('MAQUINA_A_BODEGA');
   const [idProveedor, setIdProveedor] = useState('');
@@ -300,6 +302,7 @@ const ExpedienteRepuestoView: React.FC = () => {
       if (!q) return true;
       return (
         String(r.folio_86 || '').toLowerCase().includes(q) ||
+        String(r.folio_tarjeta_86 || '').toLowerCase().includes(q) ||
         (r.maquina_numinterno || '').toLowerCase().includes(q) ||
         (r.maquina_ppu || '').toLowerCase().includes(q) ||
         (r.tecnico_nombre || '').toLowerCase().includes(q) ||
@@ -324,6 +327,7 @@ const ExpedienteRepuestoView: React.FC = () => {
     setFechaRecepcion(hoyISO());
     setHora(horaNow());
     setObservacion('');
+    setFolioTarjeta('');
     setEstado('MAQUINA_A_BODEGA');
     setEstadoGuardado('MAQUINA_A_BODEGA');
     setIdProveedor('');
@@ -358,6 +362,7 @@ const ExpedienteRepuestoView: React.FC = () => {
     setFechaRecepcion(fechaISO(e.fecha_recepcion_86));
     setHora(String(e.hora_86 || '').slice(0, 5));
     setObservacion(e.observacion_86 || '');
+    setFolioTarjeta(e.folio_tarjeta_86 || '');
     setEstado(e.estado_86);
     setEstadoGuardado(e.estado_86);
     setIdProveedor(e.idproveedor_86 ? String(e.idproveedor_86) : '');
@@ -423,6 +428,10 @@ const ExpedienteRepuestoView: React.FC = () => {
       await showError('Validación', 'La cantidad debe ser un entero de 1 o más');
       return;
     }
+    if (!editingId && origenAlta !== 'STOCK_PREVIO' && !folioTarjeta.trim()) {
+      await showError('Validación', 'Escriba el número impreso en la tarjeta, por ejemplo 234107');
+      return;
+    }
     const esStock = origenAlta === 'STOCK_PREVIO';
     const idxForm = ESTADOS.findIndex((e) => e.value === estado);
     if ((idxForm >= 2 || esStock) && parsePesos(valorReparacion) == null) {
@@ -450,6 +459,7 @@ const ExpedienteRepuestoView: React.FC = () => {
       fecha_recepcion_86: fechaRecepcion,
       hora_86: hora,
       observacion_86: observacion.trim() || (esStock ? 'STOCK PREVIO AL SISTEMA' : null),
+      folio_tarjeta_86: folioTarjeta.trim() || null,
       idproveedor_86: idProveedor ? Number(idProveedor) : null,
       fecha_entrega_proveedor_86: fechaEntrega || null,
       fecha_vuelta_86: fechaVuelta || null,
@@ -680,6 +690,27 @@ const ExpedienteRepuestoView: React.FC = () => {
                 </select>
               </div>
             )}
+
+            <div className="form-group" style={{ maxWidth: 280 }}>
+              <label htmlFor="exp-folio-tarjeta">
+                Folio tarjeta{!editingId && !esStock ? ' *' : ''}
+              </label>
+              <input
+                id="exp-folio-tarjeta"
+                className="form-input"
+                type="text"
+                value={folioTarjeta}
+                onChange={(e) => setFolioTarjeta(e.target.value)}
+                placeholder="234107"
+                maxLength={20}
+                required={!editingId && !esStock}
+                disabled={expedienteCerrado}
+                aria-describedby="exp-folio-tarjeta-ayuda"
+              />
+              <small id="exp-folio-tarjeta-ayuda" className="form-help-text">
+                El número impreso en la tarjeta. El folio EXP lo genera el sistema.
+              </small>
+            </div>
 
             <div className="form-row form-row-3">
               <div className="form-group">
@@ -1019,7 +1050,7 @@ const ExpedienteRepuestoView: React.FC = () => {
           type="search"
           className="form-input"
           style={{ flex: 1, minWidth: 220 }}
-          placeholder="Buscar folio, máquina, técnico, repuesto..."
+          placeholder="Buscar folio, tarjeta, máquina, técnico, repuesto..."
           value={searchTerm}
           onChange={(e) => { changeKeepingCaret(e, setSearchTerm); setCurrentPage(1); }}
           aria-label="Buscar expedientes"
@@ -1031,6 +1062,7 @@ const ExpedienteRepuestoView: React.FC = () => {
           <thead>
             <tr>
               <th>Folio</th>
+              <th>Tarjeta</th>
               <th>Estado</th>
               <th>Máquina</th>
               <th>Repuesto</th>
@@ -1044,13 +1076,14 @@ const ExpedienteRepuestoView: React.FC = () => {
           </thead>
           <tbody>
             {loading ? (
-              <tr><td colSpan={10}>Cargando...</td></tr>
+              <tr><td colSpan={11}>Cargando...</td></tr>
             ) : pageItems.length === 0 ? (
-              <tr><td colSpan={10}>No hay expedientes. Use Nuevo para Máquina → Bodega.</td></tr>
+              <tr><td colSpan={11}>No hay expedientes. Use Nuevo para Máquina → Bodega.</td></tr>
             ) : (
               pageItems.map((r) => (
                 <tr key={r.idexpediente_86}>
                   <td>{r.folio_86}</td>
+                  <td>{r.folio_tarjeta_86 || '—'}</td>
                   <td>
                     {textoEstado(
                       r.estado_86,

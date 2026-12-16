@@ -25,6 +25,7 @@ const SELECT_ALL = `
   SELECT
     e.idexpediente_86,
     e.folio_86,
+    e.folio_tarjeta_86,
     e.estado_86,
     e.idmaquina_86,
     e.idtecnico_86,
@@ -126,6 +127,45 @@ function toCantidad(value: unknown): number | null {
   const n = Number(String(value).replace(',', '.'));
   if (!Number.isInteger(n) || n < 1) return null;
   return n;
+}
+
+function folioTarjetaExpediente(value: unknown): { folio: string | null; error: string | null } {
+  if (value == null) return { folio: null, error: null };
+  const t = String(value).trim();
+  if (!t) return { folio: null, error: null };
+  if (t.length > 20) return { folio: null, error: 'El folio de la tarjeta admite hasta 20 caracteres' };
+  return { folio: t, error: null };
+}
+
+function esFolioTarjetaRepetido(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return false;
+  const pg = error as { code?: string; constraint?: string };
+  return pg.code === '23505' && pg.constraint === 'uk_tbl_86_folio_tarjeta';
+}
+
+async function folioTarjetaOcupado(
+  client: { query: typeof pool.query },
+  folio: string,
+  idExpediente: number | null
+): Promise<boolean> {
+  const propio = await client.query(
+    `SELECT 1 FROM ${TABLA}
+     WHERE folio_tarjeta_86 = $1
+       AND ($2::int IS NULL OR idexpediente_86 <> $2)
+     LIMIT 1`,
+    [folio, idExpediente]
+  );
+  if ((propio.rowCount ?? 0) > 0) return true;
+  const alternador = await client.query(
+    `SELECT 1 FROM tbl_19_alternador WHERE folio_tarjeta_19 = $1 LIMIT 1`,
+    [folio]
+  );
+  if ((alternador.rowCount ?? 0) > 0) return true;
+  const recepcion = await client.query(
+    `SELECT 1 FROM tbl_60_d_recepcion_repuesto WHERE folio_tarjeta_60 = $1 LIMIT 1`,
+    [folio]
+  );
+  return (recepcion.rowCount ?? 0) > 0;
 }
 
 async function registrarHistorial(
@@ -381,6 +421,16 @@ export const createExpediente = async (req: Request, res: Response): Promise<voi
     const estadoAlta: EstadoExpedienteRepuesto =
       origen === 'STOCK_PREVIO' ? 'PROVEEDOR_A_BODEGA' : 'MAQUINA_A_BODEGA';
 
+    const folio = folioTarjetaExpediente(body.folio_tarjeta_86);
+    if (folio.error) {
+      res.status(400).json({ success: false, error: folio.error });
+      return;
+    }
+    if (origen !== 'STOCK_PREVIO' && !folio.folio) {
+      res.status(400).json({ success: false, error: 'Escriba el número de la tarjeta' });
+      return;
+    }
+
     await client.query('BEGIN');
 
     // El stock reparado es otro juego físico. No se confunde con el viaje que sigue abierto.
@@ -402,17 +452,23 @@ export const createExpediente = async (req: Request, res: Response): Promise<voi
       }
     }
 
+    if (folio.folio && (await folioTarjetaOcupado(client, folio.folio, null))) {
+      await client.query('ROLLBACK');
+      res.status(400).json({ success: false, error: 'Esa tarjeta ya está cargada' });
+      return;
+    }
+
     const ins = await client.query<{ idexpediente_86: number }>(
       `INSERT INTO ${TABLA} (
          estado_86, origen_alta_86, idmaquina_86, idtecnico_86, idresponsable_86, idrepuestodanado_86,
          cantidad_86, observacion_86, fecha_recepcion_86, hora_86,
          idproveedor_86, fecha_entrega_proveedor_86, fecha_vuelta_86, valor_reparacion_86,
          fecha_instalacion_86, idtecnico_instalacion_86, idmaquina_instalacion_86,
-         motivo_86, observacion_instalacion_86
+         motivo_86, observacion_instalacion_86, folio_tarjeta_86
        ) VALUES (
          $1, $2, $3, $4, $5, $6, $7, $8,
          COALESCE($9::date, CURRENT_DATE), COALESCE($10::time, CURRENT_TIME),
-         $11, $12, $13, $14, $15, $16, $17, $18, $19
+         $11, $12, $13, $14, $15, $16, $17, $18, $19, $20
        )
        RETURNING idexpediente_86`,
       [
@@ -437,6 +493,7 @@ export const createExpediente = async (req: Request, res: Response): Promise<voi
           ? (body.motivo_86?.trim() || 'STOCK PREVIO AL SISTEMA')
           : null,
         null,
+        folio.folio,
       ]
     );
     const id = ins.rows[0].idexpediente_86;
@@ -466,6 +523,10 @@ export const createExpediente = async (req: Request, res: Response): Promise<voi
   } catch (error) {
     await client.query('ROLLBACK');
     console.error('Error al crear expediente:', error);
+    if (esFolioTarjetaRepetido(error)) {
+      res.status(400).json({ success: false, error: 'Esa tarjeta ya está cargada' });
+      return;
+    }
     res.status(500).json({ success: false, error: 'Error al crear expediente' });
   } finally {
     client.release();
@@ -592,6 +653,22 @@ export const updateExpediente = async (req: Request, res: Response): Promise<voi
       return;
     }
 
+    let folioTarjeta = row.folio_tarjeta_86 ?? null;
+    if (body.folio_tarjeta_86 !== undefined) {
+      const folio = folioTarjetaExpediente(body.folio_tarjeta_86);
+      if (folio.error) {
+        await client.query('ROLLBACK');
+        res.status(400).json({ success: false, error: folio.error });
+        return;
+      }
+      if (folio.folio && (await folioTarjetaOcupado(client, folio.folio, Number(id)))) {
+        await client.query('ROLLBACK');
+        res.status(400).json({ success: false, error: 'Esa tarjeta ya está cargada' });
+        return;
+      }
+      folioTarjeta = folio.folio;
+    }
+
     await client.query(
       `UPDATE ${TABLA} SET
          estado_86 = $2,
@@ -611,7 +688,8 @@ export const updateExpediente = async (req: Request, res: Response): Promise<voi
          idtecnico_instalacion_86 = $16,
          idmaquina_instalacion_86 = $17,
          motivo_86 = $18,
-         observacion_instalacion_86 = $19
+         observacion_instalacion_86 = $19,
+         folio_tarjeta_86 = $20
        WHERE idexpediente_86 = $1`,
       [
         id,
@@ -637,6 +715,7 @@ export const updateExpediente = async (req: Request, res: Response): Promise<voi
         body.observacion_instalacion_86 !== undefined
           ? body.observacion_instalacion_86?.trim() || null
           : row.observacion_instalacion_86,
+        folioTarjeta,
       ]
     );
 
@@ -653,6 +732,10 @@ export const updateExpediente = async (req: Request, res: Response): Promise<voi
   } catch (error) {
     await client.query('ROLLBACK');
     console.error('Error al actualizar expediente:', error);
+    if (esFolioTarjetaRepetido(error)) {
+      res.status(400).json({ success: false, error: 'Esa tarjeta ya está cargada' });
+      return;
+    }
     res.status(500).json({ success: false, error: 'Error al actualizar expediente' });
   } finally {
     client.release();
@@ -1043,6 +1126,7 @@ export const generarReportePDF = async (req: Request, res: Response): Promise<vo
     const tableBody: unknown[][] = [
       [
         { text: 'Folio', style: 'tableHeader', alignment: 'center' },
+        { text: 'Tarjeta', style: 'tableHeader', alignment: 'center' },
         { text: 'Estado', style: 'tableHeader', alignment: 'center' },
         { text: 'Máquina', style: 'tableHeader', alignment: 'center' },
         { text: 'Repuesto', style: 'tableHeader', alignment: 'center' },
@@ -1060,6 +1144,7 @@ export const generarReportePDF = async (req: Request, res: Response): Promise<vo
       const repuesto = [row.repuesto_codigo, row.repuesto_nombre].filter(Boolean).join(' — ');
       tableBody.push([
         { text: row.folio_86 || '—', style: 'tableCell', fillColor: bg },
+        { text: row.folio_tarjeta_86 || '—', style: 'tableCell', fillColor: bg },
         { text: ESTADO_LABEL[row.estado_86] || row.estado_86 || '—', style: 'tableCell', fillColor: bg, fontSize: 7 },
         { text: maquina || '—', style: 'tableCell', fillColor: bg },
         { text: repuesto || '—', style: 'tableCell', fillColor: bg },
@@ -1138,7 +1223,7 @@ export const generarReportePDF = async (req: Request, res: Response): Promise<vo
         {
           table: {
             headerRows: 1,
-            widths: [78, 78, 70, '*', 28, 90, 55, 55, 58],
+            widths: [58, 42, 64, 62, '*', 26, 78, 48, 48, 52],
             body: tableBody,
           },
           layout: {
@@ -1283,6 +1368,7 @@ export const generarFichaExpedientePDF = async (req: Request, res: Response): Pr
       },
       seccion('1. Recepción del daño'),
       campos([
+        ['Folio tarjeta', txt(e.folio_tarjeta_86)],
         ['Máquina', maquina],
         ['Técnico que entrega', txt(e.tecnico_nombre)],
         ['Responsable bodega', txt(e.responsable_nombre)],

@@ -5,6 +5,7 @@ import './FichaDocumento.css';
 
 interface FichaExpediente {
   folio_86?: string;
+  folio_tarjeta_86?: string | null;
   estado_86: string;
   origen_alta_86?: string;
   cantidad_86?: number;
@@ -168,6 +169,7 @@ const FichaExpedientePreview: React.FC<Props> = ({ idExpediente, onClose }) => {
                 <h4 className="ficha-section">1. Recepción del daño</h4>
                 <Campos
                   pares={[
+                    ['Folio tarjeta', txt(exp.folio_tarjeta_86)],
                     ['Máquina', txt([exp.maquina_numinterno, exp.maquina_ppu && `(${exp.maquina_ppu})`, exp.maquina_descripcion].filter(Boolean).join(' '))],
                     ['Técnico que entrega', txt(exp.tecnico_nombre)],
                     ['Responsable bodega', txt(exp.responsable_nombre)],

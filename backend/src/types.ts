@@ -2512,6 +2512,7 @@ export type EstadoExpedienteRepuesto =
 export interface ExpedienteRepuesto {
   idexpediente_86: number;
   folio_86?: string | null;
+  folio_tarjeta_86?: string | null;
   estado_86: EstadoExpedienteRepuesto;
   idmaquina_86: number;
   idtecnico_86: number;
@@ -2567,6 +2568,7 @@ export interface CreateExpedienteRepuestoDTO {
   fecha_recepcion_86?: string;
   hora_86?: string;
   observacion_86?: string | null;
+  folio_tarjeta_86?: string | null;
   origen_alta_86?: 'CICLO' | 'STOCK_PREVIO';
   idproveedor_86?: number | null;
   fecha_entrega_proveedor_86?: string | null;
@@ -2598,6 +2600,7 @@ export interface UpdateExpedienteRepuestoDTO {
   idmaquina_instalacion_86?: number | null;
   motivo_86?: string | null;
   observacion_instalacion_86?: string | null;
+  folio_tarjeta_86?: string | null;
 }
 
 export interface GarantiaExpedienteRepuesto {
