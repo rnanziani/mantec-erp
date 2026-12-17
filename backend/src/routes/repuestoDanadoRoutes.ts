@@ -2,6 +2,7 @@ import { Router } from 'express';
 import {
   createRepuestoDanado,
   deleteRepuestoDanado,
+  generarReporteCatalogoPdf,
   getAllRepuestosDanados,
   getRepuestoDanadoById,
   updateRepuestoDanado,
@@ -9,6 +10,7 @@ import {
 
 const router = Router();
 
+router.get('/reporte/pdf', generarReporteCatalogoPdf);
 router.get('/', getAllRepuestosDanados);
 router.get('/:id', getRepuestoDanadoById);
 router.post('/', createRepuestoDanado);

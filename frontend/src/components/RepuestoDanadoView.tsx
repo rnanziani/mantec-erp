@@ -2,7 +2,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import './BodegaView.css';
 import Pagination from './shared/Pagination';
 import { showDeleteConfirm, showError, showSuccess } from '../utils/swal';
-import { apiFetch, apiUrl } from '../lib/apiClient';
+import { exportToExcel } from '../utils/exportUtils';
+import { apiFetch, apiUrl, openAuthenticatedBlob } from '../lib/apiClient';
 import { changeKeepingCaret } from '../hooks/useCaretTransform';
 
 interface RepuestoDanado {
@@ -62,6 +63,9 @@ const RepuestoDanadoView: React.FC = () => {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [form, setForm] = useState(emptyForm);
   const [searchTerm, setSearchTerm] = useState('');
+  const [filtroMarca, setFiltroMarca] = useState('');
+  const [filtroEstado, setFiltroEstado] = useState('');
+  const [generandoPdf, setGenerandoPdf] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 10;
   const API_URL = apiUrl('/repuestos-danados');
@@ -91,6 +95,9 @@ const RepuestoDanadoView: React.FC = () => {
   const filtered = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
     return items.filter((t) => {
+      if (filtroMarca && String(t.idmarca_57 ?? '') !== filtroMarca) return false;
+      if (filtroEstado === '1' && !t.activo_57) return false;
+      if (filtroEstado === '0' && t.activo_57) return false;
       if (!q) return true;
       return (
         t.nombre_57.toLowerCase().includes(q) ||
@@ -98,14 +105,59 @@ const RepuestoDanadoView: React.FC = () => {
         (t.codigo_57 || '').toLowerCase().includes(q)
       );
     });
-  }, [items, searchTerm]);
+  }, [items, searchTerm, filtroMarca, filtroEstado]);
+
+  const descripcionFiltros = useMemo(() => {
+    const marca = marcas.find((m) => String(m.idmarca_maquina_109) === filtroMarca);
+    const estado = filtroEstado === '1' ? 'Activo' : filtroEstado === '0' ? 'Inactivo' : 'Todos';
+    const partes = [`Marca: ${marca?.descripcion_109 || 'todas'}`, `Estado: ${estado}`];
+    const q = searchTerm.trim();
+    if (q) partes.push(`Búsqueda: ${q}`);
+    return partes.join(' · ');
+  }, [marcas, filtroMarca, filtroEstado, searchTerm]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / itemsPerPage));
   const pageItems = filtered.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchTerm]);
+  }, [searchTerm, filtroMarca, filtroEstado]);
+
+  const exportarExcel = () => {
+    if (filtered.length === 0) {
+      void showError('Excel', 'No hay registros para el filtro actual');
+      return;
+    }
+    exportToExcel(
+      filtered.map((t) => ({
+        Código: t.codigo_57 || '',
+        Nombre: t.nombre_57,
+        Marca: t.marca_descripcion || '',
+        Estado: t.activo_57 ? 'Activo' : 'Inactivo',
+      })),
+      'repuestos-danados',
+      'Repuestos'
+    );
+    void showSuccess('Excel', 'El archivo se descargó');
+  };
+
+  const descargarPdf = async () => {
+    if (filtered.length === 0) {
+      await showError('PDF', 'No hay registros para el filtro actual');
+      return;
+    }
+    setGenerandoPdf(true);
+    try {
+      const params = new URLSearchParams();
+      params.set('ids', filtered.map((t) => t.idrepuestodanado_57).join(','));
+      params.set('filtros', descripcionFiltros);
+      await openAuthenticatedBlob(`/repuestos-danados/reporte/pdf?${params.toString()}`);
+    } catch (error) {
+      await showError('PDF', error instanceof Error ? error.message : 'No se pudo generar el PDF');
+    } finally {
+      setGenerandoPdf(false);
+    }
+  };
 
   const resetForm = () => {
     setForm(emptyForm);
@@ -191,6 +243,10 @@ const RepuestoDanadoView: React.FC = () => {
       <div className="view-header">
         <h2>Repuestos Dañados</h2>
         <div className="header-actions">
+          <button type="button" className="btn-secondary" onClick={() => { void descargarPdf(); }} disabled={generandoPdf || filtered.length === 0}>
+            {generandoPdf ? 'Generando…' : 'PDF'}
+          </button>
+          <button type="button" className="btn-secondary" onClick={exportarExcel} disabled={filtered.length === 0}>Excel</button>
           <button type="button" className="btn-primary" onClick={() => { resetForm(); setShowForm(true); }}>+ Nuevo</button>
           <button type="button" className="btn-success" disabled={!showForm} onClick={() => formRef.current?.requestSubmit()}>Guardar</button>
           <button type="button" className="btn-secondary" onClick={() => { window.location.hash = 'dashboard'; }}>Salir</button>
@@ -289,15 +345,50 @@ const RepuestoDanadoView: React.FC = () => {
         </div>
       )}
 
-      <div style={{ marginBottom: 12 }}>
-        <input
-          type="search"
-          className="form-input"
-          placeholder="🔍 BUSCAR POR CÓDIGO, NOMBRE O MARCA..."
-          value={searchTerm}
-          onChange={(e) => changeKeepingCaret(e, setSearchTerm)}
-          aria-label="Buscar repuestos"
-        />
+      <div className="form-row form-row-3" style={{ alignItems: 'end' }}>
+        <div className="form-group" style={{ marginBottom: 0 }}>
+          <label htmlFor="buscar-repuesto">Buscar</label>
+          <input
+            id="buscar-repuesto"
+            type="search"
+            className="form-input"
+            placeholder="Código, nombre o marca"
+            value={searchTerm}
+            onChange={(e) => changeKeepingCaret(e, setSearchTerm)}
+          />
+        </div>
+        <div className="form-group" style={{ marginBottom: 0 }}>
+          <label htmlFor="filtro-marca-57">Marca</label>
+          <select
+            id="filtro-marca-57"
+            className="form-input"
+            value={filtroMarca}
+            onChange={(e) => setFiltroMarca(e.target.value)}
+          >
+            <option value="">Todas</option>
+            {marcas
+              .slice()
+              .sort((a, b) => a.descripcion_109.localeCompare(b.descripcion_109, 'es'))
+              .map((m) => (
+                <option key={m.idmarca_maquina_109} value={m.idmarca_maquina_109}>
+                  {m.descripcion_109}
+                </option>
+              ))}
+          </select>
+        </div>
+        <div className="form-group" style={{ marginBottom: 0 }}>
+          <label htmlFor="filtro-estado-57">Estado</label>
+          <select
+            id="filtro-estado-57"
+            className="form-input"
+            value={filtroEstado}
+            onChange={(e) => setFiltroEstado(e.target.value)}
+          >
+            <option value="">Todos</option>
+            <option value="1">Activo</option>
+            <option value="0">Inactivo</option>
+          </select>
+        </div>
       </div>
 
       <div className="table-container">
