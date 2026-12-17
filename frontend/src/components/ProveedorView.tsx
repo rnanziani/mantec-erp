@@ -2,7 +2,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import './BodegaView.css';
 import Pagination from './shared/Pagination';
 import { showDeleteConfirm, showError, showSuccess } from '../utils/swal';
-import { apiFetch, apiUrl } from '../lib/apiClient';
+import { exportToExcel } from '../utils/exportUtils';
+import { apiFetch, apiUrl, openAuthenticatedBlob } from '../lib/apiClient';
 import { formatRut, validateRut } from '../utils/rutValidator';
 import { changeKeepingCaret } from '../hooks/useCaretTransform';
 
@@ -42,6 +43,7 @@ const ProveedorView: React.FC = () => {
   const [form, setForm] = useState(emptyForm);
   const [rutError, setRutError] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
+  const [generandoPdf, setGenerandoPdf] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 10;
   const API_URL = apiUrl('/proveedores');
@@ -83,6 +85,50 @@ const ProveedorView: React.FC = () => {
   useEffect(() => {
     setCurrentPage(1);
   }, [searchTerm]);
+
+  const ordenados = useMemo(
+    () => [...filtered].sort((a, b) => a.nombre_58.localeCompare(b.nombre_58, 'es', { sensitivity: 'base' })),
+    [filtered]
+  );
+
+  const exportarExcel = () => {
+    if (ordenados.length === 0) {
+      void showError('Excel', 'No hay registros para el filtro actual');
+      return;
+    }
+    exportToExcel(
+      ordenados.map((t) => ({
+        RUT: t.rut_58 || '',
+        Nombre: t.nombre_58,
+        Contacto: t.contacto_58 || '',
+        Teléfono: t.telefono_58 || '',
+        Correo: t.email_58 || '',
+        Activo: t.activo_58 ? 'Sí' : 'No',
+      })),
+      'proveedores-reparacion',
+      'Proveedores'
+    );
+    void showSuccess('Excel', 'El archivo se descargó');
+  };
+
+  const descargarPdf = async () => {
+    if (ordenados.length === 0) {
+      await showError('PDF', 'No hay registros para el filtro actual');
+      return;
+    }
+    setGenerandoPdf(true);
+    try {
+      const params = new URLSearchParams();
+      params.set('ids', ordenados.map((t) => t.idproveedor_58).join(','));
+      const q = searchTerm.trim();
+      params.set('filtros', q ? `Búsqueda: ${q} · Orden alfabético por nombre` : 'Todos · Orden alfabético por nombre');
+      await openAuthenticatedBlob(`/proveedores/reporte/pdf?${params.toString()}`);
+    } catch (error) {
+      await showError('PDF', error instanceof Error ? error.message : 'No se pudo generar el PDF');
+    } finally {
+      setGenerandoPdf(false);
+    }
+  };
 
   const resetForm = () => {
     setForm(emptyForm);
@@ -186,6 +232,10 @@ const ProveedorView: React.FC = () => {
       <div className="view-header">
         <h2>Proveedores (Reparación)</h2>
         <div className="header-actions">
+          <button type="button" className="btn-secondary" onClick={() => { void descargarPdf(); }} disabled={generandoPdf || ordenados.length === 0}>
+            {generandoPdf ? 'Generando…' : 'PDF'}
+          </button>
+          <button type="button" className="btn-secondary" onClick={exportarExcel} disabled={ordenados.length === 0}>Excel</button>
           <button type="button" className="btn-primary" onClick={() => { resetForm(); setShowForm(true); }}>+ Nuevo</button>
           <button type="button" className="btn-success" disabled={!showForm} onClick={() => formRef.current?.requestSubmit()}>Guardar</button>
           <button type="button" className="btn-secondary" onClick={() => { window.location.hash = 'dashboard'; }}>Salir</button>

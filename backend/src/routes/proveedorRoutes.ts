@@ -2,6 +2,7 @@ import { Router } from 'express';
 import {
   createProveedor,
   deleteProveedor,
+  generarReporteProveedoresPdf,
   getAllProveedores,
   getProveedorById,
   updateProveedor,
@@ -9,6 +10,7 @@ import {
 
 const router = Router();
 
+router.get('/reporte/pdf', generarReporteProveedoresPdf);
 router.get('/', getAllProveedores);
 router.get('/:id', getProveedorById);
 router.post('/', createProveedor);

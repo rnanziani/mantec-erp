@@ -1,6 +1,8 @@
 import { Request, Response } from 'express';
+import PdfPrinter from 'pdfmake';
 import { pool } from '../db.js';
 import { CreateProveedorDTO, Proveedor, UpdateProveedorDTO } from '../types.js';
+import type { PdfDocumentDefinition } from '../utils/pdfTypes.js';
 import { formatRut, validateRut } from '../utils/rutValidator.js';
 
 const TABLA = 'tbl_58_proveedor';
@@ -224,5 +226,120 @@ export const deleteProveedor = async (req: Request, res: Response): Promise<void
       error: 'Error al eliminar el proveedor',
       message: error instanceof Error ? error.message : 'Error desconocido',
     });
+  }
+};
+
+/** PDF del catálogo de proveedores de reparación, en el orden de la pantalla. */
+export const generarReporteProveedoresPdf = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const ids = String(req.query.ids ?? '')
+      .split(',')
+      .map((s) => Number(s.trim()))
+      .filter((n) => Number.isInteger(n) && n > 0);
+    if (ids.length === 0) {
+      res.status(400).json({ success: false, error: 'No hay registros para el reporte' });
+      return;
+    }
+    if (ids.length > 5000) {
+      res.status(400).json({ success: false, error: 'El reporte admite hasta 5000 registros' });
+      return;
+    }
+    const filtros = String(req.query.filtros ?? '').trim().slice(0, 300);
+
+    const result = await pool.query<Proveedor>(
+      `SELECT rut_58, nombre_58, contacto_58, telefono_58, email_58, activo_58
+       FROM ${TABLA}
+       WHERE idproveedor_58 = ANY($1::int[])
+       ORDER BY nombre_58 ASC`,
+      [ids]
+    );
+
+    const body: unknown[][] = [[
+      { text: 'RUT', style: 'tableHeader' },
+      { text: 'Nombre', style: 'tableHeader' },
+      { text: 'Contacto', style: 'tableHeader' },
+      { text: 'Teléfono', style: 'tableHeader' },
+      { text: 'Correo', style: 'tableHeader' },
+      { text: 'Activo', style: 'tableHeader' },
+    ]];
+    if (result.rows.length === 0) {
+      body.push([{ text: 'Sin registros', style: 'cell', colSpan: 6 }, {}, {}, {}, {}, {}]);
+    } else {
+      result.rows.forEach((row, index) => {
+        const fill = index % 2 === 0 ? '#f4f7fb' : '#ffffff';
+        body.push([
+          { text: row.rut_58 || '—', style: 'cell', fillColor: fill },
+          { text: row.nombre_58 || '—', style: 'cell', fillColor: fill },
+          { text: row.contacto_58 || '—', style: 'cell', fillColor: fill },
+          { text: row.telefono_58 || '—', style: 'cell', fillColor: fill },
+          { text: row.email_58 || '—', style: 'cell', fillColor: fill },
+          { text: row.activo_58 ? 'Sí' : 'No', style: 'cell', fillColor: fill },
+        ]);
+      });
+    }
+
+    const docDefinition = {
+      pageSize: 'A4',
+      pageOrientation: 'landscape',
+      pageMargins: [36, 44, 36, 40],
+      content: [
+        { text: 'Proveedores (Reparación)', style: 'title' },
+        { text: filtros || 'Todos, orden alfabético por nombre', style: 'sub', margin: [0, 4, 0, 2] },
+        { text: `${result.rows.length} registro(s)`, style: 'sub', margin: [0, 0, 0, 10] },
+        {
+          table: {
+            headerRows: 1,
+            widths: [78, '*', 110, 78, 130, 40],
+            body,
+          },
+          layout: {
+            hLineWidth: () => 0.4,
+            vLineWidth: () => 0.4,
+            hLineColor: () => '#d1d5db',
+            vLineColor: () => '#d1d5db',
+            paddingTop: () => 4,
+            paddingBottom: () => 4,
+            paddingLeft: () => 4,
+            paddingRight: () => 4,
+          },
+        },
+      ],
+      footer: (currentPage: number, pageCount: number) => ({
+        text: `Mantec ERP · Página ${currentPage} de ${pageCount}`,
+        alignment: 'center',
+        fontSize: 8,
+        color: '#6b7280',
+        margin: [0, 8, 0, 0],
+      }),
+      styles: {
+        title: { fontSize: 16, bold: true, color: '#1e3a5f' },
+        sub: { fontSize: 9, color: '#4b5563' },
+        tableHeader: { bold: true, fontSize: 9, color: '#ffffff', fillColor: '#1e3a5f' },
+        cell: { fontSize: 8 },
+      },
+    } as PdfDocumentDefinition;
+
+    const printer = new PdfPrinter({
+      Roboto: {
+        normal: 'Helvetica',
+        bold: 'Helvetica-Bold',
+        italics: 'Helvetica-Oblique',
+        bolditalics: 'Helvetica-BoldOblique',
+      },
+    });
+    const pdfDoc = printer.createPdfKitDocument(docDefinition);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', 'attachment; filename=proveedores-reparacion.pdf');
+    pdfDoc.pipe(res);
+    pdfDoc.end();
+  } catch (error) {
+    console.error('Error al generar PDF de proveedores:', error);
+    if (!res.headersSent) {
+      res.status(500).json({
+        success: false,
+        error: 'Error al generar el PDF',
+        message: error instanceof Error ? error.message : 'Error desconocido',
+      });
+    }
   }
 };
