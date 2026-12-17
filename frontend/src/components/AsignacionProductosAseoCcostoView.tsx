@@ -631,7 +631,6 @@ const AsignacionProductosAseoCcostoView: React.FC = () => {
 
     const params = buildReportParams();
 
-    // Abrir el reporte en una nueva ventana para descargar
     try {
       await openAuthenticatedBlob(
         `/asignaciones-productos-aseo-ccosto/reporte/pdf?${params.toString()}`
@@ -644,6 +643,21 @@ const AsignacionProductosAseoCcostoView: React.FC = () => {
     // Cerrar el modal y vista previa
     setShowReportModal(false);
     setShowPreview(false);
+  };
+
+  const handleGenerarReporteInsumo = async () => {
+    if (!reportFechaDesde || !reportFechaHasta) {
+      await showError('Validación', 'Las fechas desde y hasta son requeridas');
+      return;
+    }
+    const params = buildReportParams();
+    try {
+      await openAuthenticatedBlob(
+        `/asignaciones-productos-aseo-ccosto/reporte/pdf-insumo?${params.toString()}`
+      );
+    } catch (err) {
+      await showError('Reporte', err instanceof Error ? err.message : 'No se pudo generar el PDF por insumo');
+    }
   };
 
   return (
@@ -982,6 +996,14 @@ const AsignacionProductosAseoCcostoView: React.FC = () => {
                 >
                   📥 Generar PDF
                 </button>
+                <button
+                  type="button"
+                  className="btn-primary"
+                  onClick={handleGenerarReporteInsumo}
+                  style={{ backgroundColor: '#1e3a5f' }}
+                >
+                  PDF por insumo
+                </button>
                 <button 
                   type="button" 
                   className="btn-primary" 
@@ -1051,6 +1073,14 @@ const AsignacionProductosAseoCcostoView: React.FC = () => {
                   style={{ backgroundColor: '#28a745' }}
                 >
                   📥 Generar PDF
+                </button>
+                <button
+                  type="button"
+                  className="btn-primary"
+                  onClick={handleGenerarReporteInsumo}
+                  style={{ backgroundColor: '#1e3a5f' }}
+                >
+                  PDF por insumo
                 </button>
                 <button
                   className="btn-secondary"

@@ -368,6 +368,53 @@ export const deleteAsignacion = async (req: Request, res: Response): Promise<voi
   }
 };
 
+function filtrosReporte(req: Request): {
+  where: string;
+  params: unknown[];
+  fecha_desde: string;
+  fecha_hasta: string;
+  id_ccosto?: string;
+  id_trabajador?: string;
+  id_producto?: string;
+} | null {
+  const { fecha_desde, fecha_hasta, id_ccosto, id_trabajador, id_producto } = req.query;
+  if (!fecha_desde || !fecha_hasta) return null;
+
+  let where = `WHERE pm.fecha_104 >= $1 AND pm.fecha_104 <= $2`;
+  const params: unknown[] = [fecha_desde, fecha_hasta];
+  let n = 3;
+  if (id_ccosto) {
+    where += ` AND pm.id_prod_aseo_ccosto_104 = $${n++}`;
+    params.push(parseInt(String(id_ccosto), 10));
+  }
+  if (id_trabajador) {
+    where += ` AND pm.idtrabajador_104 = $${n++}`;
+    params.push(parseInt(String(id_trabajador), 10));
+  }
+  if (id_producto) {
+    where += ` AND pd.idproductoaseo_105 = $${n++}`;
+    params.push(parseInt(String(id_producto), 10));
+  }
+  return {
+    where,
+    params,
+    fecha_desde: String(fecha_desde),
+    fecha_hasta: String(fecha_hasta),
+    id_ccosto: id_ccosto ? String(id_ccosto) : undefined,
+    id_trabajador: id_trabajador ? String(id_trabajador) : undefined,
+    id_producto: id_producto ? String(id_producto) : undefined,
+  };
+}
+
+const FROM_REPORTE = `
+  FROM ${TABLA_ASIGNACION} pm
+  INNER JOIN ${TABLA_CCOSTO} c ON pm.id_prod_aseo_ccosto_104 = c.id_prod_aseo_ccosto_23
+  INNER JOIN ${TABLA_TRABAJADOR} t ON pm.idtrabajador_104 = t.idtrabajador_06
+  INNER JOIN ${TABLA_RESPONSABLE} re ON pm.idresponsableentrega_104 = re.idresponsableentrega_08
+  INNER JOIN ${TABLA_DETALLE} pd ON pm.id_prod_aseo_ccosto_main_104 = pd.id_prod_aseo_ccosto_main_105
+  INNER JOIN ${TABLA_PRODUCTO} pa ON pd.idproductoaseo_105 = pa.idproductoaseo_10
+`;
+
 async function buildReporteQuery(req: Request): Promise<{
   query: string;
   params: unknown[];
@@ -377,10 +424,10 @@ async function buildReporteQuery(req: Request): Promise<{
   id_trabajador?: string;
   id_producto?: string;
 } | null> {
-  const { fecha_desde, fecha_hasta, id_ccosto, id_trabajador, id_producto } = req.query;
-  if (!fecha_desde || !fecha_hasta) return null;
+  const filtros = filtrosReporte(req);
+  if (!filtros) return null;
 
-  let query = `
+  const query = `
     SELECT
       pm.fecha_104,
       pm.hora_104,
@@ -397,39 +444,12 @@ async function buildReporteQuery(req: Request): Promise<{
       ) AS trabajador,
       pa.productoaseo_10,
       pd.cantidad_105
-    FROM ${TABLA_ASIGNACION} pm
-    INNER JOIN ${TABLA_CCOSTO} c ON pm.id_prod_aseo_ccosto_104 = c.id_prod_aseo_ccosto_23
-    INNER JOIN ${TABLA_TRABAJADOR} t ON pm.idtrabajador_104 = t.idtrabajador_06
-    INNER JOIN ${TABLA_RESPONSABLE} re ON pm.idresponsableentrega_104 = re.idresponsableentrega_08
-    INNER JOIN ${TABLA_DETALLE} pd ON pm.id_prod_aseo_ccosto_main_104 = pd.id_prod_aseo_ccosto_main_105
-    INNER JOIN ${TABLA_PRODUCTO} pa ON pd.idproductoaseo_105 = pa.idproductoaseo_10
-    WHERE pm.fecha_104 >= $1 AND pm.fecha_104 <= $2
+    ${FROM_REPORTE}
+    ${filtros.where}
+    ORDER BY pm.fecha_104 DESC, pm.hora_104 DESC, c.descripcion_23, re.nombreresponsableentrega_08, pa.productoaseo_10
   `;
-  const params: unknown[] = [fecha_desde, fecha_hasta];
-  let n = 3;
-  if (id_ccosto) {
-    query += ` AND pm.id_prod_aseo_ccosto_104 = $${n++}`;
-    params.push(parseInt(String(id_ccosto), 10));
-  }
-  if (id_trabajador) {
-    query += ` AND pm.idtrabajador_104 = $${n++}`;
-    params.push(parseInt(String(id_trabajador), 10));
-  }
-  if (id_producto) {
-    query += ` AND pd.idproductoaseo_105 = $${n++}`;
-    params.push(parseInt(String(id_producto), 10));
-  }
-  query += ` ORDER BY pm.fecha_104 DESC, pm.hora_104 DESC, c.descripcion_23, re.nombreresponsableentrega_08, pa.productoaseo_10`;
 
-  return {
-    query,
-    params,
-    fecha_desde: String(fecha_desde),
-    fecha_hasta: String(fecha_hasta),
-    id_ccosto: id_ccosto ? String(id_ccosto) : undefined,
-    id_trabajador: id_trabajador ? String(id_trabajador) : undefined,
-    id_producto: id_producto ? String(id_producto) : undefined,
-  };
+  return { query, ...filtros };
 }
 
 export const getReporteDatos = async (req: Request, res: Response): Promise<void> => {
@@ -633,5 +653,183 @@ export const generarReportePDF = async (req: Request, res: Response): Promise<vo
       error: 'Error al generar el reporte PDF',
       message: error instanceof Error ? error.message : 'Error desconocido',
     } satisfies ApiResponse<null>);
+  }
+};
+
+/** Mismas fechas y filtros que el detalle, con la cantidad sumada por insumo. */
+export const generarReportePdfInsumo = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const filtros = filtrosReporte(req);
+    if (!filtros) {
+      res.status(400).json({
+        success: false,
+        error: 'Las fechas desde y hasta son requeridas',
+      } satisfies ApiResponse<null>);
+      return;
+    }
+
+    const result = await pool.query(
+      `SELECT
+         c.descripcion_23 AS ccosto_descripcion,
+         pa.productoaseo_10,
+         pa.um_10,
+         SUM(pd.cantidad_105) AS cantidad
+       ${FROM_REPORTE}
+       ${filtros.where}
+       GROUP BY c.descripcion_23, pa.productoaseo_10, pa.um_10
+       ORDER BY c.descripcion_23 ASC, pa.productoaseo_10 ASC`,
+      filtros.params
+    );
+    if (result.rows.length === 0) {
+      res.status(404).json({ success: false, error: 'No hay datos para generar el reporte' } satisfies ApiResponse<null>);
+      return;
+    }
+
+    const formatDate = (date: Date | string): string => {
+      const d = typeof date === 'string' ? new Date(date) : date;
+      return d.toLocaleDateString('es-CL', { day: '2-digit', month: '2-digit', year: 'numeric' });
+    };
+
+    const filtrosAplicados: string[] = [
+      `Período: ${formatDate(filtros.fecha_desde)} - ${formatDate(filtros.fecha_hasta)}`,
+    ];
+    if (filtros.id_ccosto) {
+      const c = await pool.query(
+        `SELECT descripcion_23 FROM ${TABLA_CCOSTO} WHERE id_prod_aseo_ccosto_23 = $1`,
+        [filtros.id_ccosto]
+      );
+      filtrosAplicados.push(
+        c.rows[0] ? `Centro costo: ${c.rows[0].descripcion_23}` : `Centro costo: ${filtros.id_ccosto}`
+      );
+    } else {
+      filtrosAplicados.push('Centro costo: TODOS');
+    }
+    if (filtros.id_trabajador) {
+      const t = await pool.query(
+        `SELECT nombre_06, apaterno_06, amaterno_06 FROM ${TABLA_TRABAJADOR} WHERE idtrabajador_06 = $1`,
+        [filtros.id_trabajador]
+      );
+      if (t.rows[0]) {
+        filtrosAplicados.push(
+          `Recibe: ${t.rows[0].nombre_06} ${t.rows[0].apaterno_06 || ''} ${t.rows[0].amaterno_06 || ''}`
+        );
+      }
+    } else {
+      filtrosAplicados.push('Recibe: TODOS');
+    }
+    if (filtros.id_producto) {
+      const p = await pool.query(
+        `SELECT productoaseo_10 FROM ${TABLA_PRODUCTO} WHERE idproductoaseo_10 = $1`,
+        [filtros.id_producto]
+      );
+      filtrosAplicados.push(p.rows[0] ? `Insumo: ${p.rows[0].productoaseo_10}` : 'Insumo: N/A');
+    } else {
+      filtrosAplicados.push('Insumo: TODOS');
+    }
+
+    const body: unknown[][] = [[
+      { text: 'Centro costo', style: 'tableHeader', alignment: 'center' },
+      { text: 'Insumo', style: 'tableHeader', alignment: 'center' },
+      { text: 'Unidad', style: 'tableHeader', alignment: 'center' },
+      { text: 'Cantidad', style: 'tableHeader', alignment: 'center' },
+    ]];
+    let total = 0;
+    result.rows.forEach((row, index) => {
+      const cantidad = Number(row.cantidad);
+      total += Number.isFinite(cantidad) ? cantidad : 0;
+      const fill = index % 2 === 0 ? '#f9f9f9' : '#ffffff';
+      body.push([
+        { text: row.ccosto_descripcion || 'N/A', style: 'tableCell', fillColor: fill },
+        { text: row.productoaseo_10 || 'N/A', style: 'tableCell', fillColor: fill },
+        { text: row.um_10 || '—', style: 'tableCell', fillColor: fill, alignment: 'center' },
+        { text: Number.isFinite(cantidad) ? String(Math.round(cantidad)) : '0', style: 'tableCell', fillColor: fill, alignment: 'right' },
+      ]);
+    });
+
+    const docDefinition: PdfDocumentDefinition = {
+      pageSize: 'A4',
+      pageOrientation: 'portrait',
+      pageMargins: [40, 60, 40, 60],
+      header: {
+        text: 'REPORTE ASEO AGRUPADO POR INSUMO',
+        style: 'headerTitle',
+        alignment: 'center',
+        margin: [0, 20, 0, 20],
+      },
+      content: [
+        {
+          text: `Fecha de generación: ${formatDate(new Date())} ${new Date().toLocaleTimeString('es-CL', {
+            hour: '2-digit',
+            minute: '2-digit',
+          })}`,
+          style: 'footer',
+          margin: [0, 0, 0, 10],
+        },
+        { text: filtrosAplicados.join(' | '), style: 'footer', margin: [0, 0, 0, 10] },
+        {
+          text: `Insumos: ${result.rows.length} · Cantidad total: ${Math.round(total)}`,
+          style: 'footer',
+          margin: [0, 0, 0, 20],
+          bold: true,
+        },
+        {
+          table: {
+            headerRows: 1,
+            widths: [120, '*', 70, 70],
+            body,
+          },
+          layout: {
+            hLineWidth: (i: number, node: { table: { body: unknown[] } }) =>
+              i === 0 || i === node.table.body.length ? 1 : 0.5,
+            vLineWidth: () => 0.5,
+            hLineColor: () => '#cccccc',
+            vLineColor: () => '#cccccc',
+            paddingLeft: () => 5,
+            paddingRight: () => 5,
+            paddingTop: () => 3,
+            paddingBottom: () => 3,
+          },
+        },
+      ],
+      styles: {
+        headerTitle: { fontSize: 16, bold: true, color: '#1a1a1a' },
+        tableHeader: {
+          bold: true,
+          fontSize: 9,
+          color: '#ffffff',
+          fillColor: '#34495e',
+          alignment: 'center',
+        },
+        tableCell: { fontSize: 9, color: '#333333' },
+        footer: { fontSize: 9, color: '#666666' },
+      },
+      defaultStyle: { font: 'Roboto', fontSize: 10 },
+    };
+
+    const printer = new PdfPrinter({
+      Roboto: {
+        normal: 'Helvetica',
+        bold: 'Helvetica-Bold',
+        italics: 'Helvetica-Oblique',
+        bolditalics: 'Helvetica-BoldOblique',
+      },
+    });
+    const pdfDoc = printer.createPdfKitDocument(docDefinition);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename=reporte-aseo-por-insumo-${filtros.fecha_desde}-${filtros.fecha_hasta}.pdf`
+    );
+    pdfDoc.pipe(res);
+    pdfDoc.end();
+  } catch (error) {
+    console.error('Error PDF aseo por insumo:', error);
+    if (!res.headersSent) {
+      res.status(500).json({
+        success: false,
+        error: 'Error al generar el reporte por insumo',
+        message: error instanceof Error ? error.message : 'Error desconocido',
+      } satisfies ApiResponse<null>);
+    }
   }
 };
