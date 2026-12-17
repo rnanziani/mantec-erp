@@ -128,16 +128,31 @@ const RepuestoDanadoView: React.FC = () => {
       void showError('Excel', 'No hay registros para el filtro actual');
       return;
     }
-    exportToExcel(
-      filtered.map((t) => ({
+    const ordenados = [...filtered].sort((a, b) => {
+      const ma = (a.marca_descripcion || '').trim();
+      const mb = (b.marca_descripcion || '').trim();
+      if (!ma && mb) return 1;
+      if (ma && !mb) return -1;
+      const porMarca = ma.localeCompare(mb, 'es', { sensitivity: 'base' });
+      if (porMarca !== 0) return porMarca;
+      return (a.nombre_57 || '').localeCompare(b.nombre_57 || '', 'es', { sensitivity: 'base' });
+    });
+    const filas: Array<{ Marca: string; Código: string; Nombre: string; Estado: string }> = [];
+    let marcaActual = '';
+    ordenados.forEach((t) => {
+      const marca = (t.marca_descripcion || '').trim() || 'Sin marca';
+      if (marca !== marcaActual) {
+        marcaActual = marca;
+        filas.push({ Marca: marca, Código: '', Nombre: '', Estado: '' });
+      }
+      filas.push({
+        Marca: '',
         Código: t.codigo_57 || '',
         Nombre: t.nombre_57,
-        Marca: t.marca_descripcion || '',
         Estado: t.activo_57 ? 'Activo' : 'Inactivo',
-      })),
-      'repuestos-danados',
-      'Repuestos'
-    );
+      });
+    });
+    exportToExcel(filas, 'repuestos-danados', 'Repuestos');
     void showSuccess('Excel', 'El archivo se descargó');
   };
 

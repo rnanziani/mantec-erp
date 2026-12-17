@@ -286,30 +286,43 @@ export const generarReporteCatalogoPdf = async (req: Request, res: Response): Pr
        FROM ${TABLA} r
        LEFT JOIN tbl_109_marca_maquina m ON m.idmarca_maquina_109 = r.idmarca_57
        WHERE r.idrepuestodanado_57 = ANY($1::int[])
-       ORDER BY r.nombre_57 ASC`,
+       ORDER BY
+         CASE WHEN NULLIF(btrim(m.descripcion_109), '') IS NULL THEN 1 ELSE 0 END,
+         m.descripcion_109 ASC,
+         r.nombre_57 ASC`,
       [ids]
     );
 
     const body: unknown[][] = [[
       { text: 'Código', style: 'tableHeader' },
       { text: 'Nombre', style: 'tableHeader' },
-      { text: 'Marca', style: 'tableHeader' },
       { text: 'Estado', style: 'tableHeader' },
     ]];
     if (result.rows.length === 0) {
       body.push([
-        { text: 'Sin registros', style: 'cell', colSpan: 4 },
-        {},
+        { text: 'Sin registros', style: 'cell', colSpan: 3 },
         {},
         {},
       ]);
     } else {
-      result.rows.forEach((row, index) => {
-        const fill = index % 2 === 0 ? '#f4f7fb' : '#ffffff';
+      let marcaActual = '';
+      let zebra = 0;
+      result.rows.forEach((row) => {
+        const marca = row.marca_descripcion?.trim() || 'Sin marca';
+        if (marca !== marcaActual) {
+          marcaActual = marca;
+          zebra = 0;
+          body.push([
+            { text: marca, style: 'group', colSpan: 3 },
+            {},
+            {},
+          ]);
+        }
+        const fill = zebra % 2 === 0 ? '#f4f7fb' : '#ffffff';
+        zebra += 1;
         body.push([
           { text: row.codigo_57 || '—', style: 'cell', fillColor: fill },
           { text: row.nombre_57 || '—', style: 'cell', fillColor: fill },
-          { text: row.marca_descripcion || '—', style: 'cell', fillColor: fill },
           { text: row.activo_57 ? 'Activo' : 'Inactivo', style: 'cell', fillColor: fill },
         ]);
       });
@@ -326,7 +339,7 @@ export const generarReporteCatalogoPdf = async (req: Request, res: Response): Pr
         {
           table: {
             headerRows: 1,
-            widths: [72, '*', 90, 62],
+            widths: [80, '*', 70],
             body,
           },
           layout: {
@@ -352,6 +365,7 @@ export const generarReporteCatalogoPdf = async (req: Request, res: Response): Pr
         title: { fontSize: 16, bold: true, color: '#1e3a5f' },
         sub: { fontSize: 9, color: '#4b5563' },
         tableHeader: { bold: true, fontSize: 9, color: '#ffffff', fillColor: '#1e3a5f' },
+        group: { bold: true, fontSize: 9, color: '#1e3a5f', fillColor: '#dbe7f3' },
         cell: { fontSize: 8 },
       },
     } as PdfDocumentDefinition;
