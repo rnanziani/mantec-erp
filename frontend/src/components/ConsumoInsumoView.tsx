@@ -994,7 +994,7 @@ const ConsumoInsumoView: React.FC = () => {
             onClick={generarReportePdf}
             style={{ backgroundColor: '#6f42c1' }}
             type="button"
-            title="PDF del período, con cada línea del acta"
+            title="PDF listado del período (todas las entregas; si no elige centro, incluye todos)"
           >
             📊 Reporte PDF
           </button>
@@ -1259,22 +1259,32 @@ const ConsumoInsumoView: React.FC = () => {
 
       <div className="form-container" style={{ marginBottom: '20px' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', flexWrap: 'wrap', gap: '8px' }}>
+          <h3 style={{ margin: 0, fontSize: '1.05rem' }}>📋 Listado de entregas</h3>
           <div style={{ color: '#6c757d', fontSize: '14px' }}>
             Período: {filtroFechaDesde || '…'} — {filtroFechaHasta || '…'}
-            {filtroCcosto ? ` · ${ccostos.find((c) => String(c.id_ccosto_45) === filtroCcosto)?.ccosto_45 || 'Centro de costo'}` : ''}
-            {filtroTrabajador ? ` · ${trabajadorOptions.find((t) => t.value === filtroTrabajador)?.label || 'Trabajador'}` : ''}
+            {` · ${
+              filtroCcosto
+                ? ccostos.find((c) => String(c.id_ccosto_45) === filtroCcosto)?.ccosto_45 || 'Centro de costo'
+                : 'Todos los centros'
+            }`}
+            {filtroTrabajador
+              ? ` · ${trabajadorOptions.find((t) => t.value === filtroTrabajador)?.label || 'Trabajador'}`
+              : ' · Todos los trabajadores'}
             {' '}({processedConsumos.length} entregas)
           </div>
         </div>
+        <p style={{ margin: '0 0 10px', color: '#6c757d', fontSize: '13px' }}>
+          Filtros del listado (no es un acta). Con solo fechas se muestran todos los centros de costo.
+        </p>
         <div className="consumo-filtros">
           <input
             type="search"
-            placeholder="Buscar consumo..."
+            placeholder="Buscar en el listado..."
             value={searchTerm}
             onChange={(e) => changeKeepingCaret(e, setSearchTerm)}
             className="form-input"
             style={{ textTransform: 'uppercase' }}
-            aria-label="Buscar consumo"
+            aria-label="Buscar en el listado de entregas"
           />
           <div className="consumo-filtros-fechas">
             <div className="form-group">
@@ -1306,7 +1316,7 @@ const ConsumoInsumoView: React.FC = () => {
               onChange={setFiltroCcosto}
               options={[{ value: '', label: 'Todos los centros' }, ...ccostoOptions]}
               placeholder="Todos los centros..."
-              aria-label="Filtrar por centro de costo"
+              aria-label="Filtrar listado por centro de costo; vacío = todos"
               emptyMessage="Sin centros de costo"
             />
           </div>
@@ -1318,16 +1328,15 @@ const ConsumoInsumoView: React.FC = () => {
               onChange={setFiltroTrabajador}
               options={[{ value: '', label: 'Todos los trabajadores' }, ...trabajadorOptions]}
               placeholder="Todos los trabajadores..."
-              aria-label="Filtrar por trabajador que recibe"
+              aria-label="Filtrar listado por trabajador; vacío = todos"
               emptyMessage="Sin trabajadores"
             />
           </div>
         </div>
       </div>
 
-      {!showForm && (
-        <>
-          <div className="table-container">
+      <>
+          <div className="table-container" aria-label="Listado de entregas de insumos">
             <table className="data-table">
               <thead>
                 <tr>
@@ -1387,8 +1396,8 @@ const ConsumoInsumoView: React.FC = () => {
                   <tr>
                     <td colSpan={9} className="no-data">
                       {searchTerm
-                        ? `📋 No se encontraron consumos con "${searchTerm}"`
-                        : '📋 No hay consumos registrados'}
+                        ? `📋 No se encontraron entregas con "${searchTerm}"`
+                        : '📋 No hay entregas en el período / filtros seleccionados'}
                     </td>
                   </tr>
                 ) : (
@@ -1623,9 +1632,8 @@ const ConsumoInsumoView: React.FC = () => {
               </div>
             </div>
           )}
-        </>
-      )}
-      {loading && !showForm && <div className="loading">⏳ Cargando...</div>}
+      </>
+      {loading && <div className="loading">⏳ Cargando listado...</div>}
 
       {showPreviewModal && (
         <div
