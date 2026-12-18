@@ -193,6 +193,8 @@ const ConsumoInsumoView: React.FC = () => {
   const [filtroFechaHasta, setFiltroFechaHasta] = useState<string>(() =>
     new Date().toISOString().split('T')[0]
   );
+  const [filtroCcosto, setFiltroCcosto] = useState('');
+  const [filtroTrabajador, setFiltroTrabajador] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage] = useState(10);
   const [sortConfig, setSortConfig] = useState<{ key: keyof MaestroConsumo; direction: 'asc' | 'desc' } | null>(null);
@@ -228,7 +230,7 @@ const ConsumoInsumoView: React.FC = () => {
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchTerm, filtroFechaDesde, filtroFechaHasta]);
+  }, [searchTerm, filtroFechaDesde, filtroFechaHasta, filtroCcosto, filtroTrabajador]);
 
   const fetchConsumos = async () => {
     try {
@@ -335,9 +337,11 @@ const ConsumoInsumoView: React.FC = () => {
   const processedConsumos = useMemo(() => {
     let data = [...consumos];
 
-    if (filtroFechaDesde || filtroFechaHasta) {
+    if (filtroFechaDesde || filtroFechaHasta || filtroCcosto || filtroTrabajador) {
       data = data.filter((c) => {
-        if (!c.fecha_46) return false;
+        if (filtroCcosto && String(c.id_ccosto_46) !== filtroCcosto) return false;
+        if (filtroTrabajador && String(c.idtrabajador_46) !== filtroTrabajador) return false;
+        if (!c.fecha_46) return !(filtroFechaDesde || filtroFechaHasta);
         const fechaConsumo = String(c.fecha_46).split('T')[0];
         if (filtroFechaDesde && fechaConsumo < filtroFechaDesde) return false;
         if (filtroFechaHasta && fechaConsumo > filtroFechaHasta) return false;
@@ -384,13 +388,29 @@ const ConsumoInsumoView: React.FC = () => {
     }
 
     return data;
-  }, [consumos, searchTerm, filtroFechaDesde, filtroFechaHasta, sortConfig]);
+  }, [consumos, searchTerm, filtroFechaDesde, filtroFechaHasta, filtroCcosto, filtroTrabajador, sortConfig]);
 
   const handleSort = (key: keyof MaestroConsumo) => {
     setSortConfig((prev) =>
       prev?.key === key && prev.direction === 'asc'
         ? { key, direction: 'desc' }
         : { key, direction: 'asc' }
+    );
+  };
+
+  const generarReportePdf = () => {
+    if (!filtroFechaDesde || !filtroFechaHasta || filtroFechaDesde > filtroFechaHasta) {
+      showError('Reporte', 'Indica un rango de fechas válido: la fecha desde tiene que ser anterior o igual a la fecha hasta.');
+      return;
+    }
+    const params = new URLSearchParams({
+      fecha_desde: filtroFechaDesde,
+      fecha_hasta: filtroFechaHasta
+    });
+    if (filtroCcosto) params.set('id_ccosto', filtroCcosto);
+    if (filtroTrabajador) params.set('id_trabajador', filtroTrabajador);
+    openAuthenticatedBlob(`/consumo-insumos/reporte/pdf?${params.toString()}`).catch((err) =>
+      showError('Reporte', err instanceof Error ? err.message : 'No se pudo generar el reporte')
     );
   };
 
@@ -971,6 +991,15 @@ const ConsumoInsumoView: React.FC = () => {
           )}
           <button
             className="btn-primary"
+            onClick={generarReportePdf}
+            style={{ backgroundColor: '#6f42c1' }}
+            type="button"
+            title="PDF del período, con cada línea del acta"
+          >
+            📊 Reporte PDF
+          </button>
+          <button
+            className="btn-primary"
             onClick={handleExport}
             style={{ backgroundColor: '#dc3545' }}
             type="button"
@@ -1228,61 +1257,73 @@ const ConsumoInsumoView: React.FC = () => {
         </div>
       )}
 
-      {/* Buscador y tabla */}
-      {!showForm && (
-        <div className="form-container" style={{ marginBottom: '20px' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', flexWrap: 'wrap', gap: '8px' }}>
-            <div style={{ color: '#6c757d', fontSize: '14px' }}>
-              📅{' '}
-              {filtroFechaDesde || filtroFechaHasta
-                ? `Período: ${filtroFechaDesde || '…'} — ${filtroFechaHasta || '…'}`
-                : 'Todos los períodos'}
-              {' '}(Total: {processedConsumos.length})
-            </div>
-          </div>
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'minmax(220px, 1fr) minmax(180px, 240px)',
-              gap: '10px'
-            }}
-          >
-            <input
-              type="text"
-              placeholder="🔍 Buscar consumo..."
-              value={searchTerm}
-              onChange={(e) => changeKeepingCaret(e, setSearchTerm)}
-              style={{
-                width: '100%',
-                padding: '10px 12px',
-                borderRadius: '4px',
-                border: '1px solid #ced4da',
-                fontSize: '14px',
-                textTransform: 'uppercase'
-              }}
-              aria-label="Buscar consumo"
-            />
-            <div style={{ display: 'flex', gap: '8px' }}>
-              <input
-                type="date"
-                value={filtroFechaDesde}
-                onChange={(e) => setFiltroFechaDesde(e.target.value)}
-                style={{ width: '100%', padding: '10px', fontSize: '14px', borderRadius: '4px', border: '1px solid #ced4da' }}
-                aria-label="Filtrar desde fecha"
-                title="Desde fecha"
-              />
-              <input
-                type="date"
-                value={filtroFechaHasta}
-                onChange={(e) => setFiltroFechaHasta(e.target.value)}
-                style={{ width: '100%', padding: '10px', fontSize: '14px', borderRadius: '4px', border: '1px solid #ced4da' }}
-                aria-label="Filtrar hasta fecha"
-                title="Hasta fecha"
-              />
-            </div>
+      <div className="form-container" style={{ marginBottom: '20px' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', flexWrap: 'wrap', gap: '8px' }}>
+          <div style={{ color: '#6c757d', fontSize: '14px' }}>
+            Período: {filtroFechaDesde || '…'} — {filtroFechaHasta || '…'}
+            {filtroCcosto ? ` · ${ccostos.find((c) => String(c.id_ccosto_45) === filtroCcosto)?.ccosto_45 || 'Centro de costo'}` : ''}
+            {filtroTrabajador ? ` · ${trabajadorOptions.find((t) => t.value === filtroTrabajador)?.label || 'Trabajador'}` : ''}
+            {' '}({processedConsumos.length} entregas)
           </div>
         </div>
-      )}
+        <div className="consumo-filtros">
+          <input
+            type="search"
+            placeholder="Buscar consumo..."
+            value={searchTerm}
+            onChange={(e) => changeKeepingCaret(e, setSearchTerm)}
+            className="form-input"
+            style={{ textTransform: 'uppercase' }}
+            aria-label="Buscar consumo"
+          />
+          <div className="consumo-filtros-fechas">
+            <div className="form-group">
+              <label htmlFor="reporte-fecha-desde">Fecha desde</label>
+              <input
+                type="date"
+                id="reporte-fecha-desde"
+                className="form-input"
+                value={filtroFechaDesde}
+                onChange={(e) => setFiltroFechaDesde(e.target.value)}
+              />
+            </div>
+            <div className="form-group">
+              <label htmlFor="reporte-fecha-hasta">Fecha hasta</label>
+              <input
+                type="date"
+                id="reporte-fecha-hasta"
+                className="form-input"
+                value={filtroFechaHasta}
+                onChange={(e) => setFiltroFechaHasta(e.target.value)}
+              />
+            </div>
+          </div>
+          <div className="form-group">
+            <label htmlFor="reporte-ccosto">Centro de costo</label>
+            <SearchableSelect
+              id="reporte-ccosto"
+              value={filtroCcosto}
+              onChange={setFiltroCcosto}
+              options={[{ value: '', label: 'Todos los centros' }, ...ccostoOptions]}
+              placeholder="Todos los centros..."
+              aria-label="Filtrar por centro de costo"
+              emptyMessage="Sin centros de costo"
+            />
+          </div>
+          <div className="form-group">
+            <label htmlFor="reporte-trabajador">Trabajador</label>
+            <SearchableSelect
+              id="reporte-trabajador"
+              value={filtroTrabajador}
+              onChange={setFiltroTrabajador}
+              options={[{ value: '', label: 'Todos los trabajadores' }, ...trabajadorOptions]}
+              placeholder="Todos los trabajadores..."
+              aria-label="Filtrar por trabajador que recibe"
+              emptyMessage="Sin trabajadores"
+            />
+          </div>
+        </div>
+      </div>
 
       {!showForm && (
         <>
