@@ -58,6 +58,7 @@ const SELECT_ALL = `
     ) AS responsable_nombre,
     rd.codigo_57 AS repuesto_codigo,
     rd.nombre_57 AS repuesto_nombre,
+    mk.descripcion_109 AS repuesto_marca,
     p.nombre_58 AS proveedor_nombre,
     CASE
       WHEN ti.id_tecnico_21 IS NULL THEN NULL
@@ -82,6 +83,7 @@ const SELECT_ALL = `
   INNER JOIN tbl_21_tecnico t ON e.idtecnico_86 = t.id_tecnico_21
   INNER JOIN tbl_08_responsable_entrega r ON e.idresponsable_86 = r.idresponsableentrega_08
   INNER JOIN tbl_57_repuesto_danado rd ON e.idrepuestodanado_86 = rd.idrepuestodanado_57
+  LEFT JOIN tbl_109_marca_maquina mk ON mk.idmarca_maquina_109 = rd.idmarca_57
   LEFT JOIN tbl_58_proveedor p ON e.idproveedor_86 = p.idproveedor_58
   LEFT JOIN tbl_21_tecnico ti ON e.idtecnico_instalacion_86 = ti.id_tecnico_21
   LEFT JOIN tbl_11_maquina mi ON e.idmaquina_instalacion_86 = mi.idmaquina_11

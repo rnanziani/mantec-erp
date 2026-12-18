@@ -68,6 +68,7 @@ interface Expediente {
   responsable_nombre?: string;
   repuesto_codigo?: string;
   repuesto_nombre?: string;
+  repuesto_marca?: string | null;
   proveedor_nombre?: string;
   dias_en_proveedor?: number | null;
   cantidad_instalada_108?: number;
@@ -172,6 +173,7 @@ const ExpedienteRepuestoView: React.FC = () => {
   const [historial, setHistorial] = useState<Historial[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [filtroEstado, setFiltroEstado] = useState('');
+  const [filtroMarca, setFiltroMarca] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 10;
 
@@ -295,10 +297,22 @@ const ExpedienteRepuestoView: React.FC = () => {
     fetchAll();
   }, []);
 
+  const marcasFiltro = useMemo(() => {
+    const set = new Set<string>();
+    registros.forEach((r) => {
+      const marca = String(r.repuesto_marca || '').trim();
+      if (marca) set.add(marca);
+    });
+    return [...set].sort((a, b) => a.localeCompare(b, 'es', { sensitivity: 'base' }));
+  }, [registros]);
+
   const filtered = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
     return registros.filter((r) => {
       if (filtroEstado && r.estado_86 !== filtroEstado) return false;
+      const marca = String(r.repuesto_marca || '').trim();
+      if (filtroMarca === '__sin__' && marca) return false;
+      if (filtroMarca && filtroMarca !== '__sin__' && marca !== filtroMarca) return false;
       if (!q) return true;
       return (
         String(r.folio_86 || '').toLowerCase().includes(q) ||
@@ -308,10 +322,11 @@ const ExpedienteRepuestoView: React.FC = () => {
         (r.tecnico_nombre || '').toLowerCase().includes(q) ||
         (r.responsable_nombre || '').toLowerCase().includes(q) ||
         (r.repuesto_nombre || '').toLowerCase().includes(q) ||
+        marca.toLowerCase().includes(q) ||
         (r.proveedor_nombre || '').toLowerCase().includes(q)
       );
     });
-  }, [registros, searchTerm, filtroEstado]);
+  }, [registros, searchTerm, filtroEstado, filtroMarca]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / itemsPerPage));
   const pageItems = filtered.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
@@ -1035,7 +1050,7 @@ const ExpedienteRepuestoView: React.FC = () => {
       )}
 
       <div className="filters-row" style={{ display: 'flex', gap: 12, marginBottom: 12, flexWrap: 'wrap', alignItems: 'end' }}>
-        <div className="form-group" style={{ margin: 0, minWidth: 220 }}>
+        <div className="form-group" style={{ margin: 0, minWidth: 0, flex: '1 1 180px', maxWidth: 280 }}>
           <label htmlFor="filtro-est">Estado</label>
           <select id="filtro-est" className="form-input" value={filtroEstado} onChange={(e) => { setFiltroEstado(e.target.value); setCurrentPage(1); }}>
             <option value="">Todos ({registros.length})</option>
@@ -1046,11 +1061,31 @@ const ExpedienteRepuestoView: React.FC = () => {
             ))}
           </select>
         </div>
+        <div className="form-group" style={{ margin: 0, minWidth: 0, flex: '1 1 160px', maxWidth: 240 }}>
+          <label htmlFor="filtro-marca">Marca</label>
+          <select
+            id="filtro-marca"
+            className="form-input"
+            value={filtroMarca}
+            onChange={(e) => { setFiltroMarca(e.target.value); setCurrentPage(1); }}
+            aria-label="Filtrar expedientes por marca del repuesto"
+          >
+            <option value="">Todas</option>
+            {marcasFiltro.map((marca) => (
+              <option key={marca} value={marca}>
+                {marca} ({registros.filter((r) => String(r.repuesto_marca || '').trim() === marca).length})
+              </option>
+            ))}
+            {registros.some((r) => !String(r.repuesto_marca || '').trim()) && (
+              <option value="__sin__">Sin marca</option>
+            )}
+          </select>
+        </div>
         <input
           type="search"
           className="form-input"
-          style={{ flex: 1, minWidth: 220 }}
-          placeholder="Buscar folio, tarjeta, máquina, técnico, repuesto..."
+          style={{ flex: '2 1 220px', minWidth: 0 }}
+          placeholder="Buscar folio, tarjeta, máquina, marca, repuesto..."
           value={searchTerm}
           onChange={(e) => { changeKeepingCaret(e, setSearchTerm); setCurrentPage(1); }}
           aria-label="Buscar expedientes"
@@ -1066,6 +1101,7 @@ const ExpedienteRepuestoView: React.FC = () => {
               <th>Estado</th>
               <th>Máquina</th>
               <th>Repuesto</th>
+              <th>Marca</th>
               <th>Cant.</th>
               <th>Responsable</th>
               <th>Proveedor</th>
@@ -1076,9 +1112,9 @@ const ExpedienteRepuestoView: React.FC = () => {
           </thead>
           <tbody>
             {loading ? (
-              <tr><td colSpan={11}>Cargando...</td></tr>
+              <tr><td colSpan={12}>Cargando...</td></tr>
             ) : pageItems.length === 0 ? (
-              <tr><td colSpan={11}>No hay expedientes. Use Nuevo para Máquina → Bodega.</td></tr>
+              <tr><td colSpan={12}>No hay expedientes. Use Nuevo para Máquina → Bodega.</td></tr>
             ) : (
               pageItems.map((r) => (
                 <tr key={r.idexpediente_86}>
@@ -1100,6 +1136,7 @@ const ExpedienteRepuestoView: React.FC = () => {
                   </td>
                   <td>{etiquetaMaquinaGrilla(r.maquina_numinterno, r.maquina_ppu)}</td>
                   <td>{r.repuesto_codigo ? `${r.repuesto_codigo} — ` : ''}{r.repuesto_nombre}</td>
+                  <td>{String(r.repuesto_marca || '').trim() || '—'}</td>
                   <td>
                     {r.cantidad_86 ?? 1}
                     {r.estado_86 === 'PROVEEDOR_A_BODEGA' && Number(r.cantidad_disponible_108 ?? 0) > 0 && (

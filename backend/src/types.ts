@@ -2541,6 +2541,8 @@ export interface ExpedienteRepuesto {
   responsable_nombre?: string;
   repuesto_codigo?: string;
   repuesto_nombre?: string;
+  /** Marca del catálogo de repuestos dañados (tbl_109), no la de la máquina. */
+  repuesto_marca?: string | null;
   proveedor_nombre?: string;
   tecnico_instalacion_nombre?: string;
   maquina_instalacion_numinterno?: string;
