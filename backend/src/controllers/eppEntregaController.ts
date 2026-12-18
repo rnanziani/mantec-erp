@@ -432,6 +432,12 @@ async function asegurarFolioEntregaEpp(client: {
 async function asegurarClasesMixtasEntregaEpp(client: {
   query: typeof pool.query;
 }): Promise<void> {
+  // Una acta puede llevar EPP y ropa. Si las líneas no son de una sola clase,
+  // la cabecera queda sin idclase_54. La columna tiene que aceptar ese vacío.
+  await client.query(`
+    ALTER TABLE public.tbl_54_m_entrega_epp
+      ALTER COLUMN idclase_54 DROP NOT NULL
+  `);
   await client.query(`
     DO $$
     DECLARE r record;

@@ -1,5 +1,9 @@
 -- Permite EPP y Ropa de Trabajo en la misma acta.
+-- La cabecera queda sin clase cuando el detalle mezcla las dos.
 -- En DBeaver (producción): seleccionar todo y Alt+X.
+
+ALTER TABLE public.tbl_54_m_entrega_epp
+  ALTER COLUMN idclase_54 DROP NOT NULL;
 
 DO $$
 DECLARE r record;
