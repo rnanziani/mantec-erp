@@ -174,6 +174,7 @@ const ExpedienteRepuestoView: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [filtroEstado, setFiltroEstado] = useState('');
   const [filtroMarca, setFiltroMarca] = useState('');
+  const [filtroRepuesto, setFiltroRepuesto] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 10;
 
@@ -297,22 +298,53 @@ const ExpedienteRepuestoView: React.FC = () => {
     fetchAll();
   }, []);
 
+  const marcaDe = (r: Expediente) => String(r.repuesto_marca || '').trim();
+  const coincideMarca = (r: Expediente) => {
+    const marca = marcaDe(r);
+    if (filtroMarca === '__sin__') return !marca;
+    if (filtroMarca) return marca === filtroMarca;
+    return true;
+  };
+
   const marcasFiltro = useMemo(() => {
     const set = new Set<string>();
     registros.forEach((r) => {
-      const marca = String(r.repuesto_marca || '').trim();
+      const marca = marcaDe(r);
       if (marca) set.add(marca);
     });
     return [...set].sort((a, b) => a.localeCompare(b, 'es', { sensitivity: 'base' }));
   }, [registros]);
 
+  const repuestosFiltro = useMemo(() => {
+    const map = new Map<number, { id: number; etiqueta: string; cantidad: number }>();
+    registros.forEach((r) => {
+      if (filtroEstado && r.estado_86 !== filtroEstado) return;
+      if (!coincideMarca(r)) return;
+      const id = Number(r.idrepuestodanado_86);
+      if (!id) return;
+      const codigo = String(r.repuesto_codigo || '').trim();
+      const nombre = String(r.repuesto_nombre || '').trim();
+      const etiqueta = [codigo, nombre].filter(Boolean).join(' — ') || `Repuesto ${id}`;
+      const prev = map.get(id);
+      if (prev) prev.cantidad += 1;
+      else map.set(id, { id, etiqueta, cantidad: 1 });
+    });
+    return [...map.values()].sort((a, b) => a.etiqueta.localeCompare(b.etiqueta, 'es', { sensitivity: 'base' }));
+  }, [registros, filtroEstado, filtroMarca]);
+
+  useEffect(() => {
+    if (!filtroRepuesto) return;
+    if (!repuestosFiltro.some((rep) => String(rep.id) === filtroRepuesto)) {
+      setFiltroRepuesto('');
+    }
+  }, [filtroRepuesto, repuestosFiltro]);
+
   const filtered = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
     return registros.filter((r) => {
       if (filtroEstado && r.estado_86 !== filtroEstado) return false;
-      const marca = String(r.repuesto_marca || '').trim();
-      if (filtroMarca === '__sin__' && marca) return false;
-      if (filtroMarca && filtroMarca !== '__sin__' && marca !== filtroMarca) return false;
+      if (!coincideMarca(r)) return false;
+      if (filtroRepuesto && String(r.idrepuestodanado_86) !== filtroRepuesto) return false;
       if (!q) return true;
       return (
         String(r.folio_86 || '').toLowerCase().includes(q) ||
@@ -322,11 +354,12 @@ const ExpedienteRepuestoView: React.FC = () => {
         (r.tecnico_nombre || '').toLowerCase().includes(q) ||
         (r.responsable_nombre || '').toLowerCase().includes(q) ||
         (r.repuesto_nombre || '').toLowerCase().includes(q) ||
-        marca.toLowerCase().includes(q) ||
+        (r.repuesto_codigo || '').toLowerCase().includes(q) ||
+        marcaDe(r).toLowerCase().includes(q) ||
         (r.proveedor_nombre || '').toLowerCase().includes(q)
       );
     });
-  }, [registros, searchTerm, filtroEstado, filtroMarca]);
+  }, [registros, searchTerm, filtroEstado, filtroMarca, filtroRepuesto]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / itemsPerPage));
   const pageItems = filtered.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
@@ -1079,6 +1112,23 @@ const ExpedienteRepuestoView: React.FC = () => {
             {registros.some((r) => !String(r.repuesto_marca || '').trim()) && (
               <option value="__sin__">Sin marca</option>
             )}
+          </select>
+        </div>
+        <div className="form-group" style={{ margin: 0, minWidth: 0, flex: '2 1 240px', maxWidth: 420 }}>
+          <label htmlFor="filtro-repuesto">Repuesto</label>
+          <select
+            id="filtro-repuesto"
+            className="form-input"
+            value={filtroRepuesto}
+            onChange={(e) => { setFiltroRepuesto(e.target.value); setCurrentPage(1); }}
+            aria-label="Filtrar expedientes por repuesto"
+          >
+            <option value="">Todos</option>
+            {repuestosFiltro.map((rep) => (
+              <option key={rep.id} value={String(rep.id)}>
+                {rep.etiqueta} ({rep.cantidad})
+              </option>
+            ))}
           </select>
         </div>
         <input
