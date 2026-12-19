@@ -194,6 +194,7 @@ const TrazabilidadNeumaticoView: React.FC = () => {
   const [fotoBorrador, setFotoBorrador] = useState<Blob | null>(null);
   const [previewBorrador, setPreviewBorrador] = useState('');
   const [fotoConfirmada, setFotoConfirmada] = useState(false);
+  const [planoAbierto, setPlanoAbierto] = useState(false);
   const [cambioFotoPos, setCambioFotoPos] = useState<number | null>(null);
   const [selNeuB, setSelNeuB] = useState('');
   const [selDanoN, setSelDanoN] = useState('');
@@ -252,6 +253,15 @@ const TrazabilidadNeumaticoView: React.FC = () => {
   useEffect(() => {
     fetchAll();
   }, []);
+
+  useEffect(() => {
+    if (!planoAbierto) return;
+    const cerrarConEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setPlanoAbierto(false);
+    };
+    document.addEventListener('keydown', cerrarConEscape);
+    return () => document.removeEventListener('keydown', cerrarConEscape);
+  }, [planoAbierto]);
 
   useEffect(() => {
     const loadOcupacion = async () => {
@@ -1499,7 +1509,17 @@ const TrazabilidadNeumaticoView: React.FC = () => {
             <section className={`tz-detalle${pasoMovil === 'montaje' ? ' is-activa' : ''}`} id="tz-panel-montaje" role="tabpanel" aria-labelledby="tz-montaje-title">
               <div className="tz-detalle-head">
                 <h4 id="tz-montaje-title">1. Montaje (neumático nuevo)</h4>
-                <span className="tz-detalle-count">{montajes.length} {montajes.length === 1 ? 'línea' : 'líneas'}</span>
+                <div className="tz-detalle-head-acciones">
+                  <button
+                    type="button"
+                    className="btn-secondary tz-plano-btn"
+                    onClick={() => setPlanoAbierto(true)}
+                    aria-haspopup="dialog"
+                  >
+                    Ver plano de posiciones
+                  </button>
+                  <span className="tz-detalle-count">{montajes.length} {montajes.length === 1 ? 'línea' : 'líneas'}</span>
+                </div>
               </div>
               <div className="tz-detalle-add">
                 <div className="form-group">
@@ -1896,6 +1916,51 @@ const TrazabilidadNeumaticoView: React.FC = () => {
         </div>
       )}
       <Pagination currentPage={currentPage} totalPages={totalPages} totalItems={filtered.length} itemsPerPage={itemsPerPage} onPageChange={setCurrentPage} />
+
+      {planoAbierto && (
+        <div
+          className="tz-plano-overlay"
+          onClick={() => setPlanoAbierto(false)}
+        >
+          <div
+            className="tz-plano-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="tz-plano-title"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="tz-plano-head">
+              <h3 id="tz-plano-title">Plano de posiciones</h3>
+              <button type="button" className="btn-secondary" onClick={() => setPlanoAbierto(false)}>
+                Cerrar
+              </button>
+            </div>
+            <p className="tz-plano-ayuda">
+              Bus de 2 ejes: P1 y P2 adelante, P3 a P6 en tracción, P9 el repuesto.
+              Bus de 3 ejes: P1 y P2 adelante, P3 a P6 en tracción, P7 y P8 en el puente de apoyo, P9 el repuesto.
+              El sentido de marcha apunta hacia arriba.
+            </p>
+            <div className="tz-plano-imagen">
+              <img
+                src="/neumaticos/plano-posiciones.png"
+                alt="Plano de posiciones de neumáticos. Bus de 2 ejes: P1 y P2 en el tren delantero, P3 a P6 en tracción y P9 de repuesto. Bus de 3 ejes: P1 y P2 adelante, P3 a P6 en tracción, P7 y P8 en el puente de apoyo y P9 de repuesto."
+              />
+            </div>
+            <div className="tz-plano-acciones">
+              <a
+                className="btn-primary"
+                href="/neumaticos/plano-posiciones.png"
+                download="plano-posiciones-neumaticos.png"
+              >
+                Descargar imagen
+              </a>
+              <button type="button" className="btn-secondary" onClick={() => setPlanoAbierto(false)}>
+                Cerrar y continuar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

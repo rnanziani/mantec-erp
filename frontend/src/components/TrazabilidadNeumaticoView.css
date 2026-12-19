@@ -150,8 +150,87 @@
   display: flex;
   align-items: baseline;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 8px;
   margin-bottom: 10px;
+}
+
+.tz-detalle-head-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.tz-plano-btn {
+  font-size: 0.8rem;
+  padding: 6px 10px;
+}
+
+.tz-plano-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1300;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 12px;
+  overflow: auto;
+  background: rgba(15, 23, 42, 0.62);
+}
+
+.tz-plano-modal {
+  width: min(1100px, 100%);
+  margin: 12px 0 24px;
+  padding: 14px;
+  background: #fff;
+  border-radius: 8px;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.28);
+}
+
+.tz-plano-head,
+.tz-plano-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tz-plano-head h3 {
+  margin: 0;
+  font-size: 1rem;
+  color: #1e3a5f;
+}
+
+.tz-plano-ayuda {
+  margin: 10px 0;
+  font-size: 0.85rem;
+  line-height: 1.4;
+  color: #334155;
+}
+
+.tz-plano-imagen {
+  overflow-x: auto;
+  border: 1px solid #dbe3ec;
+  border-radius: 6px;
+  background: #0b1f3a;
+}
+
+.tz-plano-imagen img {
+  display: block;
+  width: 100%;
+  height: auto;
+  min-width: 640px;
+}
+
+.tz-plano-acciones {
+  margin-top: 12px;
+  justify-content: flex-end;
+}
+
+.tz-plano-acciones .btn-primary {
+  text-decoration: none;
 }
 
 .tz-detalle-head h4 {
