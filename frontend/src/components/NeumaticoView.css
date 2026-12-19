@@ -36,6 +36,55 @@
   margin-bottom: 1.5rem;
 }
 
+.neumatico-filtros {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  align-items: end;
+}
+
+.neumatico-filtros .form-group {
+  margin: 0;
+  min-width: 0;
+}
+
+.neumatico-filtros .neumatico-filter-label {
+  display: block;
+  margin-bottom: 0.35rem;
+}
+
+.neumatico-filtros .searchable-select,
+.neumatico-filtros input,
+.neumatico-filtros .search-bar {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.neumatico-filtros-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+@media (min-width: 700px) {
+  .neumatico-filtros {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1100px) {
+  .neumatico-filtros {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .neumatico-filtro-buscar {
+    grid-column: span 2;
+  }
+}
+
 .neumatico-filters-row {
   display: flex;
   gap: 1rem;

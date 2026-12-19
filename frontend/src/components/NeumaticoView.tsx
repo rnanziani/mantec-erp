@@ -221,6 +221,12 @@ const NeumaticoView: React.FC = () => {
 
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [filterMarca, setFilterMarca] = useState<string>('');
+  const [filterEstado, setFilterEstado] = useState<string>('');
+  const [filterModelo, setFilterModelo] = useState<string>('');
+  const [filterMedida, setFilterMedida] = useState<string>('');
+  const [filterCodigo, setFilterCodigo] = useState<string>('');
+  const [filterFechaDesde, setFilterFechaDesde] = useState<string>('');
+  const [filterFechaHasta, setFilterFechaHasta] = useState<string>('');
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [itemsPerPage] = useState<number>(10);
   const [sortConfig, setSortConfig] = useState<SortConfig>({ key: 'id_neumatico_31', direction: 'asc' });
@@ -286,6 +292,78 @@ const NeumaticoView: React.FC = () => {
     [marcaOptions]
   );
 
+  const textoFiltro = (valor?: string | null) => String(valor || '').trim().toLocaleUpperCase('es');
+
+  const opcionesDe = (valores: Array<string | null | undefined>, todos: string) => {
+    const vistos = new Set<string>();
+    valores.forEach((valor) => {
+      const texto = textoFiltro(valor);
+      if (texto) vistos.add(texto);
+    });
+    return [
+      { value: '', label: todos },
+      ...[...vistos]
+        .sort((a, b) => a.localeCompare(b, 'es', { sensitivity: 'base' }))
+        .map((valor) => ({ value: valor, label: valor })),
+    ];
+  };
+
+  const filterEstadoOptions = useMemo(
+    () => opcionesDe(neumaticos.map((n) => n.estado_33), 'TODOS LOS ESTADOS'),
+    [neumaticos]
+  );
+
+  const baseOpciones = useMemo(
+    () =>
+      neumaticos.filter((n) => {
+        if (filterMarca && n.id_marca_31 !== Number(filterMarca)) return false;
+        if (filterEstado && textoFiltro(n.estado_33) !== filterEstado) return false;
+        return true;
+      }),
+    [neumaticos, filterMarca, filterEstado]
+  );
+
+  const filterModeloOptions = useMemo(
+    () => opcionesDe(baseOpciones.map((n) => n.modelo_31), 'TODOS LOS MODELOS'),
+    [baseOpciones]
+  );
+  const filterMedidaOptions = useMemo(
+    () => opcionesDe(baseOpciones.map((n) => n.medida_31), 'TODAS LAS MEDIDAS'),
+    [baseOpciones]
+  );
+  const filterCodigoOptions = useMemo(
+    () => opcionesDe(baseOpciones.map((n) => n.codigo_proveedor_31), 'TODOS LOS CÓDIGOS'),
+    [baseOpciones]
+  );
+
+  useEffect(() => {
+    if (filterModelo && !filterModeloOptions.some((op) => op.value === filterModelo)) setFilterModelo('');
+    if (filterMedida && !filterMedidaOptions.some((op) => op.value === filterMedida)) setFilterMedida('');
+    if (filterCodigo && !filterCodigoOptions.some((op) => op.value === filterCodigo)) setFilterCodigo('');
+  }, [filterModelo, filterMedida, filterCodigo, filterModeloOptions, filterMedidaOptions, filterCodigoOptions]);
+
+  const hayFiltros = Boolean(
+    searchTerm.trim() ||
+      filterMarca ||
+      filterEstado ||
+      filterModelo ||
+      filterMedida ||
+      filterCodigo ||
+      filterFechaDesde ||
+      filterFechaHasta
+  );
+
+  const limpiarFiltros = () => {
+    setSearchTerm('');
+    setFilterMarca('');
+    setFilterEstado('');
+    setFilterModelo('');
+    setFilterMedida('');
+    setFilterCodigo('');
+    setFilterFechaDesde('');
+    setFilterFechaHasta('');
+  };
+
   const filteredAndSorted = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
     let filtered = neumaticos.filter((n) => {
@@ -301,7 +379,23 @@ const NeumaticoView: React.FC = () => {
         String(n.presion_optima_31 ?? '').includes(q) ||
         keywordsNeumatico(n).toLowerCase().includes(q);
       const matchesMarca = !filterMarca || n.id_marca_31 === Number(filterMarca);
-      return matchesSearch && matchesMarca;
+      const matchesEstado = !filterEstado || textoFiltro(n.estado_33) === filterEstado;
+      const matchesModelo = !filterModelo || textoFiltro(n.modelo_31) === filterModelo;
+      const matchesMedida = !filterMedida || textoFiltro(n.medida_31) === filterMedida;
+      const matchesCodigo = !filterCodigo || textoFiltro(n.codigo_proveedor_31) === filterCodigo;
+      const fecha = n.fecha_ingreso_31 ? String(n.fecha_ingreso_31).slice(0, 10) : '';
+      const matchesDesde = !filterFechaDesde || (fecha !== '' && fecha >= filterFechaDesde);
+      const matchesHasta = !filterFechaHasta || (fecha !== '' && fecha <= filterFechaHasta);
+      return (
+        matchesSearch &&
+        matchesMarca &&
+        matchesEstado &&
+        matchesModelo &&
+        matchesMedida &&
+        matchesCodigo &&
+        matchesDesde &&
+        matchesHasta
+      );
     });
     filtered.sort((a, b) => {
       const aRaw = a[sortConfig.key];
@@ -313,7 +407,18 @@ const NeumaticoView: React.FC = () => {
       return 0;
     });
     return filtered;
-  }, [neumaticos, searchTerm, filterMarca, sortConfig]);
+  }, [
+    neumaticos,
+    searchTerm,
+    filterMarca,
+    filterEstado,
+    filterModelo,
+    filterMedida,
+    filterCodigo,
+    filterFechaDesde,
+    filterFechaHasta,
+    sortConfig,
+  ]);
 
   const indexOfLastItem = currentPage * itemsPerPage;
   const indexOfFirstItem = indexOfLastItem - itemsPerPage;
@@ -322,7 +427,7 @@ const NeumaticoView: React.FC = () => {
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchTerm, filterMarca]);
+  }, [searchTerm, filterMarca, filterEstado, filterModelo, filterMedida, filterCodigo, filterFechaDesde, filterFechaHasta]);
 
   const handleSort = (key: keyof Neumatico) => {
     setSortConfig((prev) => ({
@@ -813,8 +918,9 @@ const NeumaticoView: React.FC = () => {
 
       {!showForm && (
         <div className="form-container neumatico-search-section">
-          <div className="neumatico-filters-row">
-            <div className="neumatico-search-wrap">
+          <div className="neumatico-filtros">
+            <div className="form-group neumatico-filtro-buscar">
+              <span className="neumatico-filter-label">Buscar</span>
               <SearchBar
                 placeholder="Buscar por N° Fuego, marca, modelo o medida..."
                 value={searchTerm}
@@ -822,10 +928,39 @@ const NeumaticoView: React.FC = () => {
                 ariaLabel="Buscar neumáticos por N° Fuego, marca, modelo o medida"
               />
             </div>
-            <div className="neumatico-filter-wrap">
-              <label htmlFor="filter-marca" className="neumatico-filter-label">
-                Filtrar por Marca:
-              </label>
+            <div className="form-group">
+              <label htmlFor="filter-fecha-desde">Fecha desde</label>
+              <input
+                id="filter-fecha-desde"
+                type="date"
+                className="form-input"
+                value={filterFechaDesde}
+                onChange={(e) => setFilterFechaDesde(e.target.value)}
+              />
+            </div>
+            <div className="form-group">
+              <label htmlFor="filter-fecha-hasta">Fecha hasta</label>
+              <input
+                id="filter-fecha-hasta"
+                type="date"
+                className="form-input"
+                value={filterFechaHasta}
+                onChange={(e) => setFilterFechaHasta(e.target.value)}
+              />
+            </div>
+            <div className="form-group">
+              <label htmlFor="filter-estado">Estado</label>
+              <SearchableSelect
+                id="filter-estado"
+                value={filterEstado}
+                onChange={setFilterEstado}
+                options={filterEstadoOptions}
+                placeholder="TODOS LOS ESTADOS"
+                aria-label="Filtrar neumáticos por estado"
+              />
+            </div>
+            <div className="form-group">
+              <label htmlFor="filter-marca">Marca</label>
               <SearchableSelect
                 id="filter-marca"
                 value={filterMarca}
@@ -835,8 +970,46 @@ const NeumaticoView: React.FC = () => {
                 aria-label="Filtrar neumáticos por marca"
               />
             </div>
-            <div className="neumatico-results-info">
-              Mostrando {currentItems.length} de {filteredAndSorted.length} registros
+            <div className="form-group">
+              <label htmlFor="filter-modelo">Modelo</label>
+              <SearchableSelect
+                id="filter-modelo"
+                value={filterModelo}
+                onChange={setFilterModelo}
+                options={filterModeloOptions}
+                placeholder="TODOS LOS MODELOS"
+                aria-label="Filtrar neumáticos por modelo"
+              />
+            </div>
+            <div className="form-group">
+              <label htmlFor="filter-medida">Medida</label>
+              <SearchableSelect
+                id="filter-medida"
+                value={filterMedida}
+                onChange={setFilterMedida}
+                options={filterMedidaOptions}
+                placeholder="TODAS LAS MEDIDAS"
+                aria-label="Filtrar neumáticos por medida"
+              />
+            </div>
+            <div className="form-group">
+              <label htmlFor="filter-codigo">Cód. proveedor</label>
+              <SearchableSelect
+                id="filter-codigo"
+                value={filterCodigo}
+                onChange={setFilterCodigo}
+                options={filterCodigoOptions}
+                placeholder="TODOS LOS CÓDIGOS"
+                aria-label="Filtrar neumáticos por código de proveedor"
+              />
+            </div>
+            <div className="neumatico-filtros-acciones">
+              <button type="button" className="btn-secondary" onClick={limpiarFiltros}>
+                Limpiar filtros
+              </button>
+              <span className="neumatico-results-info">
+                Mostrando {currentItems.length} de {filteredAndSorted.length} registros
+              </span>
             </div>
           </div>
         </div>
@@ -1187,7 +1360,7 @@ const NeumaticoView: React.FC = () => {
                 {currentItems.length === 0 ? (
                   <tr>
                     <td colSpan={11} className="no-data">
-                      {searchTerm || filterMarca
+                      {hayFiltros
                         ? '📋 No se encontraron neumáticos con los filtros aplicados'
                         : '📋 No hay neumáticos registrados'}
                     </td>
