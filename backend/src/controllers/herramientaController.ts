@@ -63,7 +63,7 @@ const SELECT_BASE = `
   LEFT JOIN tbl_37_marca_insumo m ON h.idmarca_insumo_48 = m.id_marca_insumo_37
 `;
 
-async function listarHerramientasReporte(estado?: string, q?: string) {
+async function listarHerramientasReporte(estado?: string, q?: string, marca?: string, id?: string) {
   const clauses: string[] = [];
   const params: unknown[] = [];
   let i = 1;
@@ -79,6 +79,17 @@ async function listarHerramientasReporte(estado?: string, q?: string) {
     );
     params.push(like);
     i++;
+  }
+  if (marca === '__sin__') {
+    clauses.push(`NULLIF(BTRIM(COALESCE(h.marca_48, m.marca_insumo_37, '')), '') IS NULL`);
+  } else if (marca) {
+    clauses.push(`UPPER(BTRIM(COALESCE(NULLIF(BTRIM(h.marca_48), ''), m.marca_insumo_37, ''))) = $${i++}`);
+    params.push(String(marca).trim().toUpperCase());
+  }
+  const idHerramienta = Number(id);
+  if (id && Number.isInteger(idHerramienta) && idHerramienta > 0) {
+    clauses.push(`h.idherramienta_48 = $${i++}`);
+    params.push(idHerramienta);
   }
 
   const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
@@ -374,8 +385,11 @@ export const getReporteHerramientasDatos = async (req: Request, res: Response): 
   try {
     const estado = typeof req.query.estado === 'string' ? req.query.estado : '';
     const q = typeof req.query.q === 'string' ? req.query.q : '';
-    const rows = await listarHerramientasReporte(estado || undefined, q || undefined);
+    const marca = typeof req.query.marca === 'string' ? req.query.marca : '';
+    const id = typeof req.query.id === 'string' ? req.query.id : '';
+    const rows = await listarHerramientasReporte(estado || undefined, q || undefined, marca || undefined, id || undefined);
     const ahora = new Date();
+    const herramienta = rows.length === 1 && id ? `${rows[0].codigo_48} — ${rows[0].nombre_48}` : id ? `ID ${id}` : '';
     res.json({
       success: true,
       data: {
@@ -384,6 +398,8 @@ export const getReporteHerramientasDatos = async (req: Request, res: Response): 
         filtros: {
           estado: estado || 'TODOS',
           busqueda: q || '',
+          marca: marca === '__sin__' ? 'SIN MARCA' : marca || 'TODAS',
+          herramienta,
         },
         total: rows.length,
         items: rows.map((h) => ({
@@ -413,7 +429,11 @@ export const generarReporteHerramientasPDF = async (req: Request, res: Response)
   try {
     const estado = typeof req.query.estado === 'string' ? req.query.estado : '';
     const q = typeof req.query.q === 'string' ? req.query.q : '';
-    const rows = await listarHerramientasReporte(estado || undefined, q || undefined);
+    const marca = typeof req.query.marca === 'string' ? req.query.marca : '';
+    const id = typeof req.query.id === 'string' ? req.query.id : '';
+    const rows = await listarHerramientasReporte(estado || undefined, q || undefined, marca || undefined, id || undefined);
+    const herramienta = rows.length === 1 && id ? `${rows[0].codigo_48} — ${rows[0].nombre_48}` : '';
+    const marcaTxt = marca === '__sin__' ? 'SIN MARCA' : marca || 'TODAS';
     const logo = loadLogoDataUrl();
     const generadoEn = new Date().toLocaleString('es-CL');
 
@@ -483,7 +503,7 @@ export const generarReporteHerramientasPDF = async (req: Request, res: Response)
                   margin: [0, 4, 0, 4],
                 },
                 {
-                  text: `Generado: ${generadoEn}  ·  Total: ${rows.length}  ·  Estado: ${estado || 'TODOS'}${q ? `  ·  Búsqueda: ${q}` : ''}`,
+                  text: `Generado: ${generadoEn}  ·  Total: ${rows.length}  ·  Estado: ${estado || 'TODOS'}  ·  Marca: ${marcaTxt}${herramienta ? `  ·  Herramienta: ${herramienta}` : ''}${q ? `  ·  Búsqueda: ${q}` : ''}`,
                   fontSize: 8,
                   color: '#64748b',
                 },

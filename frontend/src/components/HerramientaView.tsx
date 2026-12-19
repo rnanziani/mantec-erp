@@ -52,7 +52,7 @@ type ReporteItem = {
 type ReporteDatos = {
   titulo: string;
   generadoEn: string;
-  filtros: { estado: string; busqueda: string };
+  filtros: { estado: string; busqueda: string; marca?: string; herramienta?: string };
   total: number;
   items: ReporteItem[];
 };
@@ -85,6 +85,8 @@ const HerramientaView: React.FC = () => {
   const [form, setForm] = useState(emptyForm);
   const [searchTerm, setSearchTerm] = useState('');
   const [filtroEstado, setFiltroEstado] = useState('');
+  const [filtroMarca, setFiltroMarca] = useState('');
+  const [filtroHerramienta, setFiltroHerramienta] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 10;
   const [sortConfig, setSortConfig] = useState<{
@@ -143,6 +145,43 @@ const HerramientaView: React.FC = () => {
     }));
   };
 
+  const marcaDe = (h: Herramienta) => String(h.marca_48 || h.marca_insumo_nombre || '').trim().toLocaleUpperCase('es');
+
+  const marcasFiltro = useMemo(() => {
+    const set = new Set<string>();
+    let haySinMarca = false;
+    items.forEach((h) => {
+      const marca = marcaDe(h);
+      if (marca) set.add(marca);
+      else haySinMarca = true;
+    });
+    return {
+      haySinMarca,
+      opciones: [...set].sort((a, b) => a.localeCompare(b, 'es', { sensitivity: 'base' })),
+    };
+  }, [items]);
+
+  const herramientasFiltro = useMemo(() => {
+    return items
+      .filter((h) => {
+        if (filtroEstado && h.estado_48 !== filtroEstado) return false;
+        const marca = marcaDe(h);
+        if (filtroMarca === '__sin__') return !marca;
+        if (filtroMarca && marca !== filtroMarca) return false;
+        return true;
+      })
+      .map((h) => ({
+        value: String(h.idherramienta_48),
+        label: `${h.codigo_48} — ${h.nombre_48}`,
+      }))
+      .sort((a, b) => a.label.localeCompare(b.label, 'es', { sensitivity: 'base', numeric: true }));
+  }, [items, filtroEstado, filtroMarca]);
+
+  useEffect(() => {
+    if (!filtroHerramienta) return;
+    if (!herramientasFiltro.some((op) => op.value === filtroHerramienta)) setFiltroHerramienta('');
+  }, [filtroHerramienta, herramientasFiltro]);
+
   const filteredAndSorted = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
     let list = items.filter((h) => {
@@ -155,7 +194,11 @@ const HerramientaView: React.FC = () => {
         (h.ubicacion_48 || '').toLowerCase().includes(q) ||
         h.estado_48.toLowerCase().includes(q);
       const matchEstado = !filtroEstado || h.estado_48 === filtroEstado;
-      return matchText && matchEstado;
+      const marca = marcaDe(h);
+      const matchMarca =
+        !filtroMarca || (filtroMarca === '__sin__' ? !marca : marca === filtroMarca);
+      const matchHerramienta = !filtroHerramienta || String(h.idherramienta_48) === filtroHerramienta;
+      return matchText && matchEstado && matchMarca && matchHerramienta;
     });
 
     list = [...list].sort((a, b) => {
@@ -175,7 +218,7 @@ const HerramientaView: React.FC = () => {
     });
 
     return list;
-  }, [items, searchTerm, filtroEstado, sortConfig]);
+  }, [items, searchTerm, filtroEstado, filtroMarca, filtroHerramienta, sortConfig]);
 
   const totalPages = Math.max(1, Math.ceil(filteredAndSorted.length / itemsPerPage));
   const pageItems = filteredAndSorted.slice(
@@ -185,7 +228,7 @@ const HerramientaView: React.FC = () => {
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchTerm, filtroEstado]);
+  }, [searchTerm, filtroEstado, filtroMarca, filtroHerramienta]);
 
   const handleSort = (key: keyof Herramienta) => {
     setSortConfig((prev) => ({
@@ -321,6 +364,8 @@ const HerramientaView: React.FC = () => {
   const buildReporteQuery = () => {
     const params = new URLSearchParams();
     if (filtroEstado) params.set('estado', filtroEstado);
+    if (filtroMarca) params.set('marca', filtroMarca);
+    if (filtroHerramienta) params.set('id', filtroHerramienta);
     if (searchTerm.trim()) params.set('q', searchTerm.trim());
     const qs = params.toString();
     return qs ? `?${qs}` : '';
@@ -488,25 +533,61 @@ const HerramientaView: React.FC = () => {
           Total: <strong>{filteredAndSorted.length}</strong> herramientas
         </p>
         <div className="herramienta-filters">
-          <input
-            type="search"
-            className="form-input herramienta-search"
-            placeholder="🔍 BUSCAR HERRAMIENTA..."
-            value={searchTerm}
-            onChange={(e) => changeKeepingCaret(e, setSearchTerm)}
-            aria-label="Buscar herramientas"
-          />
-          <select
-            className="form-input herramienta-estado-filter"
-            value={filtroEstado}
-            onChange={(e) => setFiltroEstado(e.target.value)}
-            aria-label="Filtrar por estado"
-          >
-            <option value="">Todos los estados</option>
-            {ESTADOS.map((estado) => (
-              <option key={estado} value={estado}>{estado}</option>
-            ))}
-          </select>
+          <div className="form-group herramienta-filtro">
+            <label htmlFor="filtro-buscar-herramienta">Buscar</label>
+            <input
+              id="filtro-buscar-herramienta"
+              type="search"
+              className="form-input herramienta-search"
+              placeholder="Código, nombre o ubicación..."
+              value={searchTerm}
+              onChange={(e) => changeKeepingCaret(e, setSearchTerm)}
+              aria-label="Buscar herramientas"
+            />
+          </div>
+          <div className="form-group herramienta-filtro">
+            <label htmlFor="filtro-estado-herramienta">Estado</label>
+            <select
+              id="filtro-estado-herramienta"
+              className="form-input herramienta-estado-filter"
+              value={filtroEstado}
+              onChange={(e) => setFiltroEstado(e.target.value)}
+              aria-label="Filtrar por estado"
+            >
+              <option value="">Todos los estados</option>
+              {ESTADOS.map((estado) => (
+                <option key={estado} value={estado}>{estado}</option>
+              ))}
+            </select>
+          </div>
+          <div className="form-group herramienta-filtro">
+            <label htmlFor="filtro-marca-herramienta">Marca</label>
+            <SearchableSelect
+              id="filtro-marca-herramienta"
+              value={filtroMarca}
+              onChange={setFiltroMarca}
+              options={[
+                { value: '', label: 'Todas las marcas' },
+                ...marcasFiltro.opciones.map((marca) => ({ value: marca, label: marca })),
+                ...(marcasFiltro.haySinMarca ? [{ value: '__sin__', label: 'Sin marca' }] : []),
+              ]}
+              placeholder="Todas las marcas"
+              aria-label="Filtrar herramientas por marca"
+              emptyMessage="Sin marcas"
+            />
+          </div>
+          <div className="form-group herramienta-filtro herramienta-filtro-nombre">
+            <label htmlFor="filtro-herramienta">Herramienta</label>
+            <SearchableSelect
+              id="filtro-herramienta"
+              value={filtroHerramienta}
+              onChange={setFiltroHerramienta}
+              options={[{ value: '', label: 'Todas las herramientas' }, ...herramientasFiltro]}
+              placeholder="Todas las herramientas"
+              aria-label="Filtrar por herramienta"
+              emptyMessage="Sin herramientas"
+            />
+          </div>
         </div>
       </div>
 
@@ -629,6 +710,8 @@ const HerramientaView: React.FC = () => {
                         Total: {reporte.total}
                         {' · '}
                         Estado: {reporte.filtros.estado}
+                        {reporte.filtros.marca ? ` · Marca: ${reporte.filtros.marca}` : ''}
+                        {reporte.filtros.herramienta ? ` · Herramienta: ${reporte.filtros.herramienta}` : ''}
                         {reporte.filtros.busqueda
                           ? ` · Búsqueda: ${reporte.filtros.busqueda}`
                           : ''}
