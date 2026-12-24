@@ -121,7 +121,9 @@ export const API_PREFIX_RULES: Array<{
 
   // Neumáticos (prefijos largos antes que cortos)
   { prefix: '/api/marcas-neumatico', permission: 'MENU_NEUMATICOS_MARCAS', readAuthOnly: true },
-  { prefix: '/api/reportes-neumatico', permission: 'MENU_NEUMATICOS_REPORTES' },
+  { prefix: '/api/reportes-neumatico/duracion', permission: 'MENU_NEUMATICOS_DURACION' },
+  { prefix: '/api/reportes-neumatico/danos-neumatico', permission: 'MENU_NEUMATICOS_DANOS_CONDUCTOR' },
+  { prefix: '/api/reportes-neumatico/danos-llanta', permission: 'MENU_NEUMATICOS_DANOS_CONDUCTOR' },
   { prefix: '/api/estados-neumatico', permission: 'MENU_NEUMATICOS_ESTADOS' },
   { prefix: '/api/historial-neumatico', permission: 'MENU_NEUMATICOS_HISTORIAL' },
   { prefix: '/api/patrones-rotacion', permission: 'MENU_NEUMATICOS_PATRONES_ROTACION', readAuthOnly: true },
