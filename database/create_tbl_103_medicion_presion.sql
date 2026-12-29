@@ -18,12 +18,14 @@ CREATE TABLE IF NOT EXISTS public.tbl_103_medicion_presion (
   hora_103 time DEFAULT CURRENT_TIME NOT NULL,
   origen_103 varchar(20) DEFAULT 'bluetooth' NOT NULL,
   presion_103 numeric(6, 1) NOT NULL,
+  presion_optima_103 numeric(6, 1) NOT NULL,
   creado_en timestamptz DEFAULT CURRENT_TIMESTAMP NOT NULL,
   actualizado_en timestamptz DEFAULT CURRENT_TIMESTAMP NOT NULL,
   CONSTRAINT pk_tbl_103_medicion PRIMARY KEY (idmedicion_103),
   CONSTRAINT chk_tbl_103_km CHECK (km_maquina_103 >= 0),
   CONSTRAINT chk_tbl_103_origen CHECK (origen_103 IN ('bluetooth', 'manual')),
-  CONSTRAINT chk_tbl_103_presion CHECK (presion_103 >= 0)
+  CONSTRAINT chk_tbl_103_presion CHECK (presion_103 >= 0),
+  CONSTRAINT chk_tbl_103_presion_optima CHECK (presion_optima_103 > 0 AND presion_optima_103 <= 200)
 );
 
 COMMENT ON TABLE public.tbl_103_medicion_presion IS
@@ -46,6 +48,8 @@ COMMENT ON COLUMN public.tbl_103_medicion_presion.origen_103 IS
   'Origen: bluetooth (dispositivo) o manual (plan B).';
 COMMENT ON COLUMN public.tbl_103_medicion_presion.presion_103 IS
   'Presion medida en PSI (fuente de verdad para el semaforo).';
+COMMENT ON COLUMN public.tbl_103_medicion_presion.presion_optima_103 IS
+  'Presion optima (PSI) del neumatico al momento de la lectura. No se recalcula si despues cambia el padron.';
 
 CREATE INDEX IF NOT EXISTS idx_tbl_103_maquina
   ON public.tbl_103_medicion_presion (idmaquina_103);

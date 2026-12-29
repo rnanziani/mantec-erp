@@ -388,14 +388,18 @@ const InspeccionNeumaticoView: React.FC = () => {
   }, [idMaquina, loadSlots]);
 
   useEffect(() => {
-    if (promedio == null) {
+    if (promedio == null || !idNeumatico) {
       setSemaforoProf(null);
       return;
     }
     const t = window.setTimeout(() => {
       void (async () => {
         try {
-          const res = await apiFetch(apiUrl(`/mediciones-profundidad/evaluar?mm=${encodeURIComponent(String(promedio))}`));
+          const res = await apiFetch(
+            apiUrl(
+              `/mediciones-profundidad/evaluar?mm=${encodeURIComponent(String(promedio))}&idneumatico=${encodeURIComponent(idNeumatico)}`
+            )
+          );
           const data = (await res.json()) as ApiResponse<{ semaforo: SemaforoInfo | null }>;
           if (data.success) setSemaforoProf(data.data?.semaforo ?? null);
         } catch {
@@ -404,18 +408,22 @@ const InspeccionNeumaticoView: React.FC = () => {
       })();
     }, 280);
     return () => window.clearTimeout(t);
-  }, [promedio]);
+  }, [promedio, idNeumatico]);
 
   useEffect(() => {
     const psi = Number(presion);
-    if (!Number.isFinite(psi) || presion.trim() === '') {
+    if (!Number.isFinite(psi) || presion.trim() === '' || !idNeumatico) {
       setSemaforoPres(null);
       return;
     }
     const t = window.setTimeout(() => {
       void (async () => {
         try {
-          const res = await apiFetch(apiUrl(`/mediciones-presion/evaluar?psi=${encodeURIComponent(String(psi))}`));
+          const res = await apiFetch(
+            apiUrl(
+              `/mediciones-presion/evaluar?psi=${encodeURIComponent(String(psi))}&idneumatico=${encodeURIComponent(idNeumatico)}`
+            )
+          );
           const data = (await res.json()) as ApiResponse<{ semaforo: SemaforoInfo | null }>;
           if (data.success) setSemaforoPres(data.data?.semaforo ?? null);
         } catch {
@@ -424,7 +432,7 @@ const InspeccionNeumaticoView: React.FC = () => {
       })();
     }, 280);
     return () => window.clearTimeout(t);
-  }, [presion]);
+  }, [presion, idNeumatico]);
 
   const setSurcoAt = (idx: number, value: string) => {
     setSurcos((prev) => {

@@ -245,6 +245,7 @@ export interface MedicionPresion {
   hora_103: string;
   origen_103: 'bluetooth' | 'manual' | string;
   presion_103: number | string;
+  presion_optima_103?: number | string;
   creado_en?: string;
   actualizado_en?: string;
 }

@@ -1,7 +1,7 @@
 import { Request, Response } from 'express';
 import { pool } from '../db.js';
 import { ApiResponse } from '../types.js';
-import { evaluarPresionPsi } from '../utils/semaforoNeumatico.js';
+import { evaluarPresionPsi, presionOptimaNeumatico } from '../utils/semaforoNeumatico.js';
 import { ultimoKmMaquina } from '../utils/cubiertasMaquinaInspeccion.js';
 
 const SELECT_BASE = `
@@ -19,11 +19,13 @@ const SELECT_BASE = `
     m.hora_103,
     m.origen_103,
     m.presion_103,
+    m.presion_optima_103,
     m.creado_en,
     m.actualizado_en,
     mq.numinterno_11 AS maquina_numinterno,
     mq.ppu_11 AS maquina_ppu,
     n.cod_neumatico_31,
+    n.presion_optima_31,
     p.codigo_73 AS posicion_codigo,
     CONCAT(t.nombre_06, ' ', COALESCE(t.apaterno_06, ''), ' ', COALESCE(t.amaterno_06, '')) AS conductor_nombre,
     CONCAT(tec.nombres_21, ' ', COALESCE(tec.a_paterno_21, ''), ' ', COALESCE(tec.a_materno_21, '')) AS tecnico_nombre
@@ -126,7 +128,10 @@ export const listMedicionesPresion = async (req: Request, res: Response): Promis
     const data = await Promise.all(
       result.rows.map(async (row) => ({
         ...row,
-        semaforo: await evaluarPresionPsi(Number(row.presion_103)),
+        semaforo: await evaluarPresionPsi(
+          Number(row.presion_103),
+          Number(row.presion_optima_103 ?? row.presion_optima_31)
+        ),
       }))
     );
 
@@ -134,6 +139,14 @@ export const listMedicionesPresion = async (req: Request, res: Response): Promis
     res.json(response);
   } catch (error) {
     console.error('Error al listar mediciones presión:', error);
+    const e = pgErr(error);
+    if (e.code === '42703' && /presion_optima_103/i.test(e.message || '')) {
+      res.status(500).json({
+        success: false,
+        error: 'Falta ejecutar database/alter_tbl_103_presion_optima.sql en la base del ERP',
+      });
+      return;
+    }
     res.status(500).json({
       success: false,
       error: 'Error al listar mediciones de presión',
@@ -142,16 +155,29 @@ export const listMedicionesPresion = async (req: Request, res: Response): Promis
   }
 };
 
-/** GET /evaluar?psi=110 */
+/** GET /evaluar?psi=110&idneumatico=31 */
 export const evaluarPresion = async (req: Request, res: Response): Promise<void> => {
   try {
     const psi = Number(req.query.psi);
+    const idNeumatico = Number(req.query.idneumatico);
     if (!Number.isFinite(psi)) {
       res.status(400).json({ success: false, error: 'Query psi numérico requerido' });
       return;
     }
-    const semaforo = await evaluarPresionPsi(psi);
-    res.json({ success: true, data: { psi, semaforo } });
+    if (!Number.isFinite(idNeumatico) || idNeumatico <= 0) {
+      res.status(400).json({ success: false, error: 'Query idneumatico requerido' });
+      return;
+    }
+    const optima = await presionOptimaNeumatico(idNeumatico);
+    if (optima == null) {
+      res.status(400).json({
+        success: false,
+        error: 'El neumático no tiene presión óptima para clasificar la lectura',
+      });
+      return;
+    }
+    const semaforo = await evaluarPresionPsi(psi, optima);
+    res.json({ success: true, data: { psi, idneumatico: idNeumatico, optima, semaforo } });
   } catch (error) {
     console.error('Error al evaluar presión:', error);
     res.status(500).json({
@@ -176,7 +202,10 @@ export const getMedicionPresionById = async (req: Request, res: Response): Promi
       success: true,
       data: {
         ...row,
-        semaforo: await evaluarPresionPsi(Number(row.presion_103)),
+        semaforo: await evaluarPresionPsi(
+          Number(row.presion_103),
+          Number(row.presion_optima_103 ?? row.presion_optima_31)
+        ),
       },
     });
   } catch (error) {
@@ -236,6 +265,15 @@ export const createMedicionPresion = async (req: Request, res: Response): Promis
       return;
     }
 
+    const optima = await presionOptimaNeumatico(neu.id);
+    if (optima == null) {
+      res.status(400).json({
+        success: false,
+        error: 'El neumático no tiene presión óptima para registrar la lectura',
+      });
+      return;
+    }
+
     const payload =
       body.payload_bluetooth_103 === undefined || body.payload_bluetooth_103 === null
         ? null
@@ -248,12 +286,12 @@ export const createMedicionPresion = async (req: Request, res: Response): Promis
          idmaquina_103, km_maquina_103, idneumatico_103, idposicion_103,
          cod_neumatico_leido_103, payload_bluetooth_103,
          idconductor_103, idtecnico_103, fecha_103, hora_103,
-         origen_103, presion_103
+         origen_103, presion_103, presion_optima_103
        ) VALUES (
          $1,$2,$3,$4,$5,$6::jsonb,$7,$8,
          COALESCE($9::date, CURRENT_DATE),
          COALESCE($10::time, CURRENT_TIME),
-         $11,$12
+         $11,$12,$13
        )
        RETURNING idmedicion_103`,
       [
@@ -271,6 +309,7 @@ export const createMedicionPresion = async (req: Request, res: Response): Promis
         body.hora_103 || null,
         origen,
         psi,
+        optima,
       ]
     );
 
@@ -281,13 +320,23 @@ export const createMedicionPresion = async (req: Request, res: Response): Promis
       success: true,
       data: {
         ...row,
-        semaforo: await evaluarPresionPsi(Number(row.presion_103)),
+        semaforo: await evaluarPresionPsi(
+          Number(row.presion_103),
+          Number(row.presion_optima_103 ?? row.presion_optima_31)
+        ),
       },
       message: 'Medición de presión registrada',
     });
   } catch (error) {
     console.error('Error al crear medición presión:', error);
     const e = pgErr(error);
+    if (e.code === '42703' && /presion_optima_103/i.test(e.message || '')) {
+      res.status(500).json({
+        success: false,
+        error: 'Falta ejecutar database/alter_tbl_103_presion_optima.sql en la base del ERP',
+      });
+      return;
+    }
     if (e.code === '23503') {
       res.status(400).json({
         success: false,

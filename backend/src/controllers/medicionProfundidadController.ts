@@ -1,7 +1,10 @@
 import { Request, Response } from 'express';
 import { pool } from '../db.js';
 import { ApiResponse } from '../types.js';
-import { evaluarProfundidadMm } from '../utils/semaforoNeumatico.js';
+import {
+  estandarProfundidadNeumatico,
+  evaluarProfundidadMm,
+} from '../utils/semaforoNeumatico.js';
 import {
   cubiertasDelanterasMaquina,
   listMaquinasInspeccionables,
@@ -169,7 +172,10 @@ export const listMedicionesProfundidad = async (req: Request, res: Response): Pr
     const data = await Promise.all(
       result.rows.map(async (row) => ({
         ...row,
-        semaforo: await evaluarProfundidadMm(Number(row.promedio_102)),
+        semaforo: await evaluarProfundidadMm(
+          Number(row.promedio_102),
+          Number(row.profundidad_estandar_102 ?? row.profundidad_nueva_31)
+        ),
       }))
     );
 
@@ -237,16 +243,29 @@ export const getCubiertasMaquina = async (req: Request, res: Response): Promise<
   }
 };
 
-/** GET /evaluar?mm=12.5 */
+/** GET /evaluar?mm=12.5&idneumatico=31 */
 export const evaluarProfundidad = async (req: Request, res: Response): Promise<void> => {
   try {
     const mm = Number(req.query.mm);
+    const idNeumatico = Number(req.query.idneumatico);
     if (!Number.isFinite(mm)) {
       res.status(400).json({ success: false, error: 'Query mm numérico requerido' });
       return;
     }
-    const semaforo = await evaluarProfundidadMm(mm);
-    res.json({ success: true, data: { mm, semaforo } });
+    if (!Number.isFinite(idNeumatico) || idNeumatico <= 0) {
+      res.status(400).json({ success: false, error: 'Query idneumatico requerido' });
+      return;
+    }
+    const estandar = await estandarProfundidadNeumatico(idNeumatico);
+    if (estandar == null) {
+      res.status(400).json({
+        success: false,
+        error: 'El neumático no tiene profundidad estándar para clasificar la lectura',
+      });
+      return;
+    }
+    const semaforo = await evaluarProfundidadMm(mm, estandar);
+    res.json({ success: true, data: { mm, idneumatico: idNeumatico, estandar, semaforo } });
   } catch (error) {
     console.error('Error al evaluar profundidad:', error);
     res.status(500).json({
@@ -298,7 +317,10 @@ export const getMedicionProfundidadById = async (req: Request, res: Response): P
       success: true,
       data: {
         ...row,
-        semaforo: await evaluarProfundidadMm(Number(row.promedio_102)),
+        semaforo: await evaluarProfundidadMm(
+          Number(row.promedio_102),
+          Number(row.profundidad_estandar_102 ?? row.profundidad_nueva_31)
+        ),
       },
     });
   } catch (error) {
@@ -442,7 +464,10 @@ export const createMedicionProfundidad = async (req: Request, res: Response): Pr
       success: true,
       data: {
         ...row,
-        semaforo: await evaluarProfundidadMm(Number(row.promedio_102)),
+        semaforo: await evaluarProfundidadMm(
+          Number(row.promedio_102),
+          Number(row.profundidad_estandar_102 ?? row.profundidad_nueva_31)
+        ),
       },
       message: 'Medición de profundidad registrada',
     });

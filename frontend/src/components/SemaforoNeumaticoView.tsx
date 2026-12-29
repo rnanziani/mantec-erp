@@ -18,13 +18,13 @@ const CONFIG = {
     titulo: 'Profundidad neumáticos',
     unidad: 'mm',
     api: '/profundidad-neumaticos',
-    nota: 'Semáforo en mm: Bueno / Regular / Malo. Solo se editan los límites; no se crean filas nuevas.',
+    nota: 'Semáforo en mm para el neumático de referencia (máximo del verde). Cada cubierta se clasifica con su profundidad de nuevo. El rojo no baja del máximo de retiro. Solo se editan los límites.',
   },
   presion: {
     titulo: 'Presión neumáticos',
     unidad: 'PSI',
     api: '/presion-neumaticos',
-    nota: 'Semáforo en PSI: solo Bueno / Malo (sin término medio). Solo se editan los límites.',
+    nota: 'Semáforo en PSI para la presión de referencia (máximo del verde). Cada cubierta se clasifica con su presión óptima. Solo Bueno / Malo. Solo se editan los límites.',
   },
 } as const;
 
