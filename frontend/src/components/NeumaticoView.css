@@ -214,6 +214,13 @@
   min-height: 80px;
 }
 
+.neumatico-id {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  white-space: nowrap;
+  width: 4.5rem;
+}
+
 .codigo-neumatico {
   font-family: 'Courier New', monospace;
   font-weight: 700;
@@ -271,6 +278,6 @@
   }
 
   .neumatico-table {
-    min-width: 980px;
+    min-width: 1060px;
   }
 }

@@ -402,9 +402,9 @@ const NeumaticoView: React.FC = () => {
       const bRaw = b[sortConfig.key];
       const aVal = aRaw == null ? '' : String(aRaw);
       const bVal = bRaw == null ? '' : String(bRaw);
-      if (aVal < bVal) return sortConfig.direction === 'asc' ? -1 : 1;
-      if (aVal > bVal) return sortConfig.direction === 'asc' ? 1 : -1;
-      return 0;
+      // numeric: el ID 9 va antes que el 10. Como texto, "10" quedaría antes que "9".
+      const cmp = aVal.localeCompare(bVal, 'es', { sensitivity: 'base', numeric: true });
+      return sortConfig.direction === 'asc' ? cmp : -cmp;
     });
     return filtered;
   }, [
@@ -435,6 +435,12 @@ const NeumaticoView: React.FC = () => {
       direction: prev.key === key && prev.direction === 'asc' ? 'desc' : 'asc',
     }));
   };
+
+  const sortClass = (key: keyof Neumatico) =>
+    `sortable ${sortConfig.key === key ? (sortConfig.direction === 'asc' ? 'sort-asc' : 'sort-desc') : ''}`;
+
+  const ariaSort = (key: keyof Neumatico): 'ascending' | 'descending' | 'none' =>
+    sortConfig.key === key ? (sortConfig.direction === 'asc' ? 'ascending' : 'descending') : 'none';
 
   const marcaElegida = marcas.find((m) => String(m.id_marca_32) === selectedMarca);
   const prefijoTsn = prefijoTsnDeMarca(marcaElegida?.marca_32);
@@ -1323,34 +1329,92 @@ const NeumaticoView: React.FC = () => {
             <table className="data-table neumatico-table" role="grid" aria-label="Lista de neumáticos">
               <thead>
                 <tr>
-                  <th onClick={() => handleSort('cod_neumatico_31')} className="sortable" scope="col">
+                  <th
+                    onClick={() => handleSort('id_neumatico_31')}
+                    className={sortClass('id_neumatico_31')}
+                    scope="col"
+                    aria-sort={ariaSort('id_neumatico_31')}
+                  >
+                    ID
+                  </th>
+                  <th
+                    onClick={() => handleSort('cod_neumatico_31')}
+                    className={sortClass('cod_neumatico_31')}
+                    scope="col"
+                    aria-sort={ariaSort('cod_neumatico_31')}
+                  >
                     N° FUEGO
                   </th>
-                  <th onClick={() => handleSort('estado_33')} className="sortable" scope="col">
+                  <th
+                    onClick={() => handleSort('estado_33')}
+                    className={sortClass('estado_33')}
+                    scope="col"
+                    aria-sort={ariaSort('estado_33')}
+                  >
                     ESTADO
                   </th>
-                  <th onClick={() => handleSort('marca_32')} className="sortable" scope="col">
+                  <th
+                    onClick={() => handleSort('marca_32')}
+                    className={sortClass('marca_32')}
+                    scope="col"
+                    aria-sort={ariaSort('marca_32')}
+                  >
                     MARCA
                   </th>
-                  <th onClick={() => handleSort('modelo_31')} className="sortable" scope="col">
+                  <th
+                    onClick={() => handleSort('modelo_31')}
+                    className={sortClass('modelo_31')}
+                    scope="col"
+                    aria-sort={ariaSort('modelo_31')}
+                  >
                     MODELO
                   </th>
-                  <th onClick={() => handleSort('medida_31')} className="sortable" scope="col">
+                  <th
+                    onClick={() => handleSort('medida_31')}
+                    className={sortClass('medida_31')}
+                    scope="col"
+                    aria-sort={ariaSort('medida_31')}
+                  >
                     MEDIDA
                   </th>
-                  <th onClick={() => handleSort('precio_compra_31')} className="sortable" scope="col">
+                  <th
+                    onClick={() => handleSort('precio_compra_31')}
+                    className={sortClass('precio_compra_31')}
+                    scope="col"
+                    aria-sort={ariaSort('precio_compra_31')}
+                  >
                     PRECIO
                   </th>
-                  <th onClick={() => handleSort('profundidad_nueva_31')} className="sortable" scope="col">
+                  <th
+                    onClick={() => handleSort('profundidad_nueva_31')}
+                    className={sortClass('profundidad_nueva_31')}
+                    scope="col"
+                    aria-sort={ariaSort('profundidad_nueva_31')}
+                  >
                     mm NUEVO
                   </th>
-                  <th onClick={() => handleSort('presion_optima_31')} className="sortable" scope="col">
+                  <th
+                    onClick={() => handleSort('presion_optima_31')}
+                    className={sortClass('presion_optima_31')}
+                    scope="col"
+                    aria-sort={ariaSort('presion_optima_31')}
+                  >
                     PSI
                   </th>
-                  <th onClick={() => handleSort('codigo_proveedor_31')} className="sortable" scope="col">
+                  <th
+                    onClick={() => handleSort('codigo_proveedor_31')}
+                    className={sortClass('codigo_proveedor_31')}
+                    scope="col"
+                    aria-sort={ariaSort('codigo_proveedor_31')}
+                  >
                     CÓD. PROV.
                   </th>
-                  <th onClick={() => handleSort('fecha_ingreso_31')} className="sortable" scope="col">
+                  <th
+                    onClick={() => handleSort('fecha_ingreso_31')}
+                    className={sortClass('fecha_ingreso_31')}
+                    scope="col"
+                    aria-sort={ariaSort('fecha_ingreso_31')}
+                  >
                     FECHA
                   </th>
                   <th scope="col">ACCIONES</th>
@@ -1359,7 +1423,7 @@ const NeumaticoView: React.FC = () => {
               <tbody>
                 {currentItems.length === 0 ? (
                   <tr>
-                    <td colSpan={11} className="no-data">
+                    <td colSpan={12} className="no-data">
                       {hayFiltros
                         ? '📋 No se encontraron neumáticos con los filtros aplicados'
                         : '📋 No hay neumáticos registrados'}
@@ -1368,6 +1432,7 @@ const NeumaticoView: React.FC = () => {
                 ) : (
                   currentItems.map((n) => (
                     <tr key={n.id_neumatico_31}>
+                      <td className="neumatico-id">{n.id_neumatico_31}</td>
                       <td className="codigo-neumatico" title={etiquetaNeumatico(n)}>
                         {n.cod_neumatico_31}
                       </td>
