@@ -467,8 +467,16 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
+  .inspeccion-bt-acciones {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: stretch;
+  }
+
   .inspeccion-bt-acciones .btn {
-    flex: 1 1 calc(50% - 8px);
+    width: 100%;
+    min-height: 44px;
+    box-sizing: border-box;
   }
 }
 

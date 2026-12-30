@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import './BodegaView.css';
+import './shared/phoneHeaderActions.css';
 import Pagination from './shared/Pagination';
 import { exportToExcel } from '../utils/exportUtils';
 import { showDeleteConfirm, showError, showSuccess } from '../utils/swal';
@@ -221,9 +222,9 @@ const TipoDanoCatalogoView: React.FC<{ kind: Kind }> = ({ kind }) => {
 
   return (
     <div className="bodega-view">
-      <div className="view-header">
+      <div className="view-header phone-view-header">
         <h2>⚠️ {cfg.title}</h2>
-        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+        <div className="phone-header-actions">
           <button type="button" className="btn-primary" onClick={() => { resetForm(); setShowForm(true); }}>Nuevo</button>
           <button type="button" className="btn-primary" style={{ backgroundColor: '#28a745' }} disabled={!showForm} onClick={() => formRef.current?.requestSubmit()}>Guardar</button>
           <button

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import './BodegaView.css';
 import './InspeccionNeumaticoView.css';
+import './shared/phoneHeaderActions.css';
 import SearchableSelect from './shared/SearchableSelect';
 import InspeccionBluetoothPanel from './InspeccionBluetoothPanel';
 import { apiFetch, apiUrl } from '../lib/apiClient';
@@ -646,9 +647,9 @@ const InspeccionNeumaticoView: React.FC = () => {
 
   return (
     <div className="inspeccion-neumatico-view bodega-view">
-      <div className="view-header">
+      <div className="view-header phone-view-header">
         <h2>Inspección neumáticos</h2>
-        <div className="view-header-actions">
+        <div className="phone-header-actions">
           <button type="button" className="btn btn-secondary" onClick={() => void loadHistorial()}>
             Actualizar historial
           </button>

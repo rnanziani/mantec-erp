@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import './BodegaView.css';
 import './TrazabilidadNeumaticoView.css';
+import './shared/phoneHeaderActions.css';
 import Pagination from './shared/Pagination';
 import SearchableSelect from './shared/SearchableSelect';
 import * as XLSX from 'xlsx';
@@ -1304,9 +1305,9 @@ const TrazabilidadNeumaticoView: React.FC = () => {
 
   return (
     <div className="bodega-view">
-      <div className="view-header">
+      <div className="view-header phone-view-header">
         <h2>📝 Trazabilidad de neumáticos</h2>
-        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+        <div className="phone-header-actions">
           <button
             type="button"
             className="btn-primary"
