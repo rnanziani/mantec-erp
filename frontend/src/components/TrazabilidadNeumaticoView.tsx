@@ -489,6 +489,42 @@ const TrazabilidadNeumaticoView: React.FC = () => {
     return ids;
   }, [ocupacion.ubicaciones, idMaquina]);
   const patenteSinCubiertas = Boolean(idMaquina) && idsNeuEnMaquina.size === 0;
+  const cubiertasMaquinaSel = idMaquina ? idsNeuEnMaquina.size : null;
+  const leyendaCubiertas = (() => {
+    if (cubiertasMaquinaSel != null) {
+      if (cubiertasMaquinaSel === 0) {
+        return {
+          tono: 'sin' as const,
+          texto:
+            'Esta patente no tiene neumáticos asignados. Úsela para la primera carga, o si el bus es nuevo o usado y todavía no tiene cubiertas en el sistema.',
+        };
+      }
+      const unidad = cubiertasMaquinaSel === 1 ? 'cubierta montada' : 'cubiertas montadas';
+      return {
+        tono: 'con' as const,
+        texto: `Esta patente tiene ${cubiertasMaquinaSel} ${unidad} hoy. Puede rotar, dar de baja o montar sobre esas posiciones.`,
+      };
+    }
+    if (filtroMaquina === 'sin') {
+      return {
+        tono: 'sin' as const,
+        texto:
+          'Sin neumáticos asignados: primera carga, o bus nuevo o usado que aún no tiene cubiertas en el sistema. En la lista, esas patentes aparecen con 0 cubiertas.',
+      };
+    }
+    if (filtroMaquina === 'con') {
+      return {
+        tono: 'con' as const,
+        texto:
+          'Con neumáticos asignados: la patente ya tiene cubiertas montadas. El número junto a la patente indica cuántas tiene hoy.',
+      };
+    }
+    return {
+      tono: 'todas' as const,
+      texto:
+        'Todas las máquinas: el número junto a la patente indica cuántas cubiertas tiene montadas hoy. Si dice 0, es primera carga o un bus que aún no tiene cubiertas en el sistema.',
+    };
+  })();
   const posicionDerivadaBaja = (idNeu: number): number | null => {
     const rot = rotaciones.find((r) => r.idneumatico_78 === idNeu);
     if (rot) return rot.idposicion_destino_78;
@@ -1431,8 +1467,13 @@ const TrazabilidadNeumaticoView: React.FC = () => {
               <SearchableSelect id="tz-tec" value={idTecnico} onChange={setIdTecnico} options={tecnicoOptions} placeholder="Buscar técnico..." required emptyMessage="Sin técnicos" />
             </div>
           </div>
-          <p id="tz-filtro-maq-hint" className="tz-filtro-hint">
-            Sin asignar: primera carga, o bus nuevo/usado que aún no tiene cubiertas en el sistema. El número junto a la patente es cuántas cubiertas tiene montadas hoy.
+          <p
+            id="tz-filtro-maq-hint"
+            className={`tz-filtro-hint tz-filtro-hint--${leyendaCubiertas.tono}`}
+            role="status"
+            aria-live="polite"
+          >
+            {leyendaCubiertas.texto}
           </p>
 
           <div className="tz-maestro-meta">

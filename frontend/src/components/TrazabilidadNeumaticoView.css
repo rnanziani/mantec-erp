@@ -22,9 +22,22 @@
 }
 
 .tz-filtro-hint {
-  color: #6b7280;
-  font-size: 0.8rem;
-  line-height: 1.35;
+  color: #374151;
+  font-size: 0.85rem;
+  line-height: 1.4;
+  font-weight: 600;
+}
+
+.tz-filtro-hint--sin {
+  color: #b42318;
+}
+
+.tz-filtro-hint--con {
+  color: #17663a;
+}
+
+.tz-filtro-hint--todas {
+  color: #374151;
 }
 
 .tz-maestro-meta {
