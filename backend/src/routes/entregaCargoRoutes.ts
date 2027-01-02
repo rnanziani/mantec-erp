@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import {
+  agregarHerramientasEntregaCargo,
   anularEntregaCargo,
   createDevolucionCargo,
   createEntregaCargo,
@@ -20,6 +21,7 @@ router.get('/:id/acta-pdf', getActaPdfEntregaCargo);
 router.get('/:id', getEntregaCargoById);
 router.post('/', createEntregaCargo);
 router.post('/devoluciones', createDevolucionCargo);
+router.post('/:id/herramientas', agregarHerramientasEntregaCargo);
 router.post('/:id/devolver-todo', devolverTodoCargo);
 router.post('/:id/anular', anularEntregaCargo);
 

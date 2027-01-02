@@ -2210,6 +2210,15 @@ export interface CreateEntregaCargoDTO {
   }>;
 }
 
+export interface AgregarHerramientasCargoDTO {
+  detalles: Array<{
+    idherramienta_68: number;
+    cantidad_68: number;
+    estado_entrega_68?: string;
+    observacion_68?: string | null;
+  }>;
+}
+
 export interface CreateDevolucionCargoDTO {
   iddetalle_69: number;
   cantidad_69: number;

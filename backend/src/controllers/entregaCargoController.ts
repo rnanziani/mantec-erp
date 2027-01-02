@@ -6,6 +6,7 @@ import PdfPrinter from 'pdfmake';
 import type { PdfDocumentDefinition } from '../utils/pdfTypes.js';
 import { pool } from '../db.js';
 import {
+  AgregarHerramientasCargoDTO,
   CreateDevolucionCargoDTO,
   CreateEntregaCargoDTO,
   DetalleEntregaCargo,
@@ -323,6 +324,136 @@ export const createEntregaCargo = async (req: Request, res: Response): Promise<v
     res.status(400).json({
       success: false,
       error: error instanceof Error ? error.message : 'Error al crear la entrega',
+    });
+  } finally {
+    client.release();
+  }
+};
+
+export const agregarHerramientasEntregaCargo = async (req: Request, res: Response): Promise<void> => {
+  const client = await pool.connect();
+  try {
+    const idEntrega = Number(req.params.id);
+    const body: AgregarHerramientasCargoDTO = req.body;
+    if (!Number.isInteger(idEntrega) || idEntrega < 1) {
+      res.status(400).json({ success: false, error: 'Entrega inválida' });
+      return;
+    }
+    if (!body.detalles?.length) {
+      res.status(400).json({ success: false, error: 'Debe agregar al menos una herramienta' });
+      return;
+    }
+
+    const seen = new Set<number>();
+    for (const d of body.detalles) {
+      if (!d.idherramienta_68 || !d.cantidad_68 || d.cantidad_68 < 1) {
+        res.status(400).json({ success: false, error: 'Cada línea debe tener herramienta y cantidad > 0' });
+        return;
+      }
+      if (seen.has(d.idherramienta_68)) {
+        res.status(400).json({ success: false, error: 'No repita la misma herramienta en el detalle' });
+        return;
+      }
+      seen.add(d.idherramienta_68);
+    }
+
+    await client.query('BEGIN');
+
+    const maestroLock = await client.query<{ estado_67: string; folio_67: string | null }>(
+      `SELECT estado_67, folio_67 FROM ${TABLA_M} WHERE identrega_67 = $1 FOR UPDATE`,
+      [idEntrega]
+    );
+    if (maestroLock.rowCount === 0) {
+      await client.query('ROLLBACK');
+      res.status(404).json({ success: false, error: 'Entrega no encontrada' });
+      return;
+    }
+    const estadoActual = String(maestroLock.rows[0].estado_67).toUpperCase();
+    if (estadoActual !== 'ACTIVA' && estadoActual !== 'PARCIAL') {
+      throw new Error(`No se pueden agregar herramientas a una entrega ${estadoActual}`);
+    }
+
+    for (const d of body.detalles) {
+      const h = await client.query<{
+        codigo_66: string;
+        serie_66: string | null;
+        stock_disponible_66: number;
+        activo_66: boolean;
+        estado_66: string;
+      }>(
+        `SELECT codigo_66, serie_66, stock_disponible_66, activo_66, estado_66
+         FROM ${TABLA_H} WHERE idherramienta_66 = $1 FOR UPDATE`,
+        [d.idherramienta_68]
+      );
+      if (h.rowCount === 0) throw new Error(`Herramienta ${d.idherramienta_68} no existe`);
+      const row = h.rows[0];
+      if (!row.activo_66) throw new Error(`${row.codigo_66} está inactiva`);
+      if (['PERDIDA', 'DANADA', 'DE_BAJA', 'EN_MANTENCION'].includes(String(row.estado_66).toUpperCase())) {
+        throw new Error(`${row.codigo_66} no está disponible (estado: ${row.estado_66})`);
+      }
+      if (row.serie_66 && Number(d.cantidad_68) !== 1) {
+        throw new Error(`${row.codigo_66}: con serie la cantidad debe ser 1`);
+      }
+      if (Number(row.stock_disponible_66) < Number(d.cantidad_68)) {
+        throw new Error(
+          `${row.codigo_66}: stock insuficiente (disp: ${row.stock_disponible_66}, sol: ${d.cantidad_68})`
+        );
+      }
+
+      const yaEsta = await client.query(
+        `SELECT 1 FROM ${TABLA_D} WHERE identrega_68 = $1 AND idherramienta_68 = $2 LIMIT 1`,
+        [idEntrega, d.idherramienta_68]
+      );
+      if ((yaEsta.rowCount ?? 0) > 0) {
+        throw new Error(`${row.codigo_66} ya está en esta entrega`);
+      }
+
+      const estadoEnt = String(d.estado_entrega_68 || 'BUENA').toUpperCase();
+      if (!ESTADOS_ENTREGA.has(estadoEnt)) {
+        throw new Error(`Estado de entrega inválido: ${estadoEnt}`);
+      }
+
+      await client.query(
+        `INSERT INTO ${TABLA_D} (
+          identrega_68, idherramienta_68, cantidad_68, estado_entrega_68, observacion_68
+        ) VALUES ($1,$2,$3,$4,$5)`,
+        [idEntrega, d.idherramienta_68, d.cantidad_68, estadoEnt, d.observacion_68?.trim() || null]
+      );
+      await client.query(
+        `UPDATE ${TABLA_H} SET
+           stock_disponible_66 = stock_disponible_66 - $1,
+           estado_66 = CASE
+             WHEN stock_disponible_66 - $1 <= 0 THEN 'A_CARGO'
+             ELSE estado_66
+           END,
+           actualizado_en = CURRENT_TIMESTAMP
+         WHERE idherramienta_66 = $2`,
+        [d.cantidad_68, d.idherramienta_68]
+      );
+    }
+
+    await refrescarEstadoMaestro(client, idEntrega);
+    await client.query('COMMIT');
+
+    const maestro = await pool.query<MaestroEntregaCargo>(
+      `${MAESTRO_SELECT} WHERE m.identrega_67 = $1`,
+      [idEntrega]
+    );
+    const detalles = await pool.query<DetalleEntregaCargo>(
+      `${DETALLE_SELECT} WHERE d.identrega_68 = $1 ORDER BY d.iddetalle_68`,
+      [idEntrega]
+    );
+    const actualizado = maestro.rows[0];
+    res.json({
+      success: true,
+      data: { maestro: actualizado, detalles: detalles.rows },
+      message: `Se agregaron herramientas a ${actualizado.folio_67 || 'la entrega'}.`,
+    });
+  } catch (error) {
+    await client.query('ROLLBACK');
+    res.status(400).json({
+      success: false,
+      error: error instanceof Error ? error.message : 'Error al agregar herramientas',
     });
   } finally {
     client.release();

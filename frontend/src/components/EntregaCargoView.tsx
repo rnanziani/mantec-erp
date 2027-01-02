@@ -97,6 +97,9 @@ const EntregaCargoView: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [showForm, setShowForm] = useState(false);
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [folioEdicion, setFolioEdicion] = useState('');
+  const [detallesExistentes, setDetallesExistentes] = useState<Detalle[]>([]);
   const [saving, setSaving] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [filtroEstado, setFiltroEstado] = useState('');
@@ -231,6 +234,9 @@ const EntregaCargoView: React.FC = () => {
     setCantSel('1');
     setEstadoSel('BUENA');
     setShowForm(false);
+    setEditingId(null);
+    setFolioEdicion('');
+    setDetallesExistentes([]);
   };
 
   const addLinea = () => {
@@ -239,8 +245,8 @@ const EntregaCargoView: React.FC = () => {
       showError('Validación', 'Seleccione una herramienta');
       return;
     }
-    if (detalles.some((d) => d.idherramienta_68 === idH)) {
-      showError('Validación', 'Esa herramienta ya está en el detalle');
+    if (detalles.some((d) => d.idherramienta_68 === idH) || detallesExistentes.some((d) => d.idherramienta_68 === idH)) {
+      showError('Validación', 'Esa herramienta ya está en esta entrega');
       return;
     }
     const h = herramientas.find((x) => x.idherramienta_66 === idH);
@@ -278,36 +284,45 @@ const EntregaCargoView: React.FC = () => {
     savingRef.current = true;
     setSaving(true);
     try {
-      const res = await apiFetch(API_URL, {
-        method: 'POST',
-        body: JSON.stringify({
-          idtrabajador_67: Number(idTrabajador),
-          idresponsable_67: Number(idResponsable),
-          idccosto_67: Number(idCcosto),
-          fecha_67: fecha,
-          hora_67: hora,
-          observacion_67: observacion.trim() || null,
-          detalles: detalles.map((d) => ({
-            idherramienta_68: d.idherramienta_68,
-            cantidad_68: d.cantidad_68,
-            estado_entrega_68: d.estado_entrega_68,
-          })),
-        }),
-      });
-      const data: ApiResponse<Maestro> = await res.json();
+      const lineas = detalles.map((d) => ({
+        idherramienta_68: d.idherramienta_68,
+        cantidad_68: d.cantidad_68,
+        estado_entrega_68: d.estado_entrega_68,
+      }));
+      const res = editingId
+        ? await apiFetch(`${API_URL}/${editingId}/herramientas`, {
+            method: 'POST',
+            body: JSON.stringify({ detalles: lineas }),
+          })
+        : await apiFetch(API_URL, {
+            method: 'POST',
+            body: JSON.stringify({
+              idtrabajador_67: Number(idTrabajador),
+              idresponsable_67: Number(idResponsable),
+              idccosto_67: Number(idCcosto),
+              fecha_67: fecha,
+              hora_67: hora,
+              observacion_67: observacion.trim() || null,
+              detalles: lineas,
+            }),
+          });
+      const data: ApiResponse<Maestro | { maestro: Maestro; detalles: Detalle[] }> = await res.json();
       if (data.success) {
-        const folio = data.data?.folio_67 || '';
+        const maestro = data.data && 'maestro' in data.data ? data.data.maestro : data.data;
+        const folio = maestro?.folio_67 || folioEdicion || '';
         const items = detalles.map((d) => d.label).join(', ');
         const trabajador = trabajadorOptions.find((t) => t.value === idTrabajador)?.label || 'el trabajador';
         await showSuccess(
-          'Herramienta asignada correctamente',
-          `Folio ${folio}: ${items} quedó a cargo de ${trabajador}. Ya no es necesario volver a guardar este mismo registro.`,
+          editingId ? 'Herramientas agregadas' : 'Herramienta asignada correctamente',
+          editingId
+            ? `Folio ${folio}: se agregó ${items}. El acta de esta entrega ya incluye esas herramientas.`
+            : `Folio ${folio}: ${items} quedó a cargo de ${trabajador}. Ya no es necesario volver a guardar este mismo registro.`,
           0
         );
         resetForm();
         await fetchAll();
       } else {
-        await showError('Error', data.error || 'No se pudo crear');
+        await showError('Error', data.error || (editingId ? 'No se pudieron agregar las herramientas' : 'No se pudo crear'));
       }
     } catch {
       await showError('Error', 'Error de conexión');
@@ -411,6 +426,39 @@ const EntregaCargoView: React.FC = () => {
 
   const abrirActa = (id: number) => setActaId(id);
 
+  const openEditar = async (id: number) => {
+    try {
+      const res = await apiFetch(`${API_URL}/${id}`);
+      const data: ApiResponse<{ maestro: Maestro; detalles: Detalle[] }> = await res.json();
+      if (!data.success || !data.data) {
+        await showError('Error', data.error || 'No se pudo cargar la entrega');
+        return;
+      }
+      const { maestro, detalles: lineas } = data.data;
+      if (maestro.estado_67 !== 'ACTIVA' && maestro.estado_67 !== 'PARCIAL') {
+        await showError('Validación', 'Solo se pueden agregar herramientas a una entrega activa o parcial');
+        return;
+      }
+      setEditingId(maestro.identrega_67);
+      setFolioEdicion(maestro.folio_67 || String(maestro.identrega_67));
+      setDetallesExistentes(lineas);
+      setIdTrabajador(String(maestro.idtrabajador_67));
+      setIdResponsable(String(maestro.idresponsable_67));
+      setIdCcosto(String(maestro.idccosto_67));
+      setFecha(String(maestro.fecha_67).slice(0, 10));
+      setHora(String(maestro.hora_67).slice(0, 5));
+      setObservacion(maestro.observacion_67 || '');
+      setDetalles([]);
+      setHerrSel('');
+      setCantSel('1');
+      setEstadoSel('BUENA');
+      setDetalleModal(null);
+      setShowForm(true);
+    } catch {
+      await showError('Error', 'Error de conexión');
+    }
+  };
+
   const handleExport = () => {
     exportToExcel(
       filtered.map((r) => ({
@@ -451,7 +499,10 @@ const EntregaCargoView: React.FC = () => {
 
       {showForm && (
         <div className="form-container">
-          <h3>Nueva entrega a cargo</h3>
+          <h3>{editingId ? `Editar entrega ${folioEdicion}` : 'Nueva entrega a cargo'}</h3>
+          {editingId && (
+            <p>El folio, el trabajador y la fecha se mantienen. Agregue las herramientas nuevas y pulse Guardar.</p>
+          )}
           <form ref={formRef} onSubmit={handleSubmit}>
             <div className="form-row form-row-3">
               <div className="form-group">
@@ -463,6 +514,7 @@ const EntregaCargoView: React.FC = () => {
                   options={trabajadorOptions}
                   placeholder="Buscar trabajador..."
                   aria-label="Trabajador"
+                  disabled={Boolean(editingId)}
                 />
               </div>
               <div className="form-group">
@@ -474,6 +526,7 @@ const EntregaCargoView: React.FC = () => {
                   options={responsableOptions}
                   placeholder="Buscar responsable..."
                   aria-label="Responsable"
+                  disabled={Boolean(editingId)}
                 />
               </div>
               <div className="form-group">
@@ -485,23 +538,56 @@ const EntregaCargoView: React.FC = () => {
                   options={ccostoOptions}
                   placeholder="Buscar ccosto..."
                   aria-label="Centro de costo"
+                  disabled={Boolean(editingId)}
                 />
               </div>
             </div>
             <div className="form-row form-row-3">
               <div className="form-group">
                 <label htmlFor="fecha">Fecha</label>
-                <input id="fecha" type="date" className="form-input" value={fecha} onChange={(e) => setFecha(e.target.value)} />
+                <input id="fecha" type="date" className="form-input" value={fecha} onChange={(e) => setFecha(e.target.value)} disabled={Boolean(editingId)} />
               </div>
               <div className="form-group">
                 <label htmlFor="hora">Hora</label>
-                <input id="hora" type="time" className="form-input" value={hora} onChange={(e) => setHora(e.target.value)} />
+                <input id="hora" type="time" className="form-input" value={hora} onChange={(e) => setHora(e.target.value)} disabled={Boolean(editingId)} />
               </div>
               <div className="form-group">
                 <label htmlFor="obs">Observación</label>
-                <input id="obs" className="form-input" value={observacion} onChange={(e) => changeKeepingCaret(e, setObservacion)} />
+                <input id="obs" className="form-input" value={observacion} onChange={(e) => changeKeepingCaret(e, setObservacion)} disabled={Boolean(editingId)} />
               </div>
             </div>
+
+            {editingId && (
+              <div className="table-container" style={{ marginBottom: 12 }}>
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Ya entregada</th>
+                      <th>Cant.</th>
+                      <th>Devuelta</th>
+                      <th>Pendiente</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {detallesExistentes.length === 0 ? (
+                      <tr><td colSpan={4}>Sin herramientas en esta entrega</td></tr>
+                    ) : (
+                      detallesExistentes.map((d) => {
+                        const pend = Number(d.pendiente ?? d.cantidad_68 - d.cantidad_devuelta_68);
+                        return (
+                          <tr key={d.iddetalle_68}>
+                            <td>{d.herramienta_codigo} — {d.herramienta_nombre}</td>
+                            <td>{d.cantidad_68}</td>
+                            <td>{d.cantidad_devuelta_68}</td>
+                            <td>{pend}</td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            )}
 
             <div className="form-row form-row-3" style={{ alignItems: 'end' }}>
               <div className="form-group">
@@ -542,9 +628,14 @@ const EntregaCargoView: React.FC = () => {
                 </select>
               </div>
             </div>
-            <button type="button" className="btn-primary" onClick={addLinea} style={{ marginBottom: 12 }}>
-              + Agregar línea
-            </button>
+            <div className="header-actions" style={{ marginBottom: 12 }}>
+              <button type="button" className="btn-primary" onClick={addLinea}>
+                + Agregar línea
+              </button>
+              <button type="button" className="btn-secondary" onClick={resetForm}>
+                Cancelar
+              </button>
+            </div>
 
             <div className="table-container">
               <table className="data-table">
@@ -640,6 +731,17 @@ const EntregaCargoView: React.FC = () => {
                     >
                       👁️
                     </button>
+                    {(r.estado_67 === 'ACTIVA' || r.estado_67 === 'PARCIAL') && (
+                      <button
+                        type="button"
+                        className="btn-edit"
+                        onClick={() => openEditar(r.identrega_67)}
+                        title="Editar / agregar herramientas"
+                        aria-label={`Editar entrega ${r.folio_67 || r.identrega_67} y agregar herramientas`}
+                      >
+                        ✏️
+                      </button>
+                    )}
                     {(r.estado_67 === 'ACTIVA' || r.estado_67 === 'PARCIAL') && (
                       <button
                         type="button"
